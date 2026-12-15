@@ -12,12 +12,14 @@ sealed interface ImageSource {
     data class FromUri(val uri: Uri) : ImageSource
     data class FromAsset(val path: String, val label: String) : ImageSource
     data class FromBitmap(val bitmap: Bitmap) : ImageSource
+    data class FromFile(val file: java.io.File) : ImageSource
 
     suspend fun load(context: Context): Bitmap = withContext(Dispatchers.IO) {
         when (this@ImageSource) {
             is FromBitmap -> bitmap
             is FromUri -> decode(ImageDecoder.createSource(context.contentResolver, uri))
             is FromAsset -> decode(ImageDecoder.createSource(context.assets, path))
+            is FromFile -> decode(ImageDecoder.createSource(file))
         }
     }
 

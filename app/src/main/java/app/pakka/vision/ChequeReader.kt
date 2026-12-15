@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import app.pakka.agent.Tracer
-import app.pakka.core.cheque.ChequeLayout
+import app.pakka.core.cheque.ChequeGeometry
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.Field
+import app.pakka.core.cheque.LayoutDetector
 import app.pakka.core.cheque.NRect
+import app.pakka.core.cheque.OcrWord
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -34,6 +36,7 @@ class ChequeReader {
         val bitmap: Bitmap,
         val reading: ChequeReading,
         val words: List<Word>,
+        val geometry: ChequeGeometry,
     )
 
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -44,6 +47,7 @@ class ChequeReader {
         val rotations = if (input.height > input.width) listOf(90f, 270f) else listOf(0f)
         var bmp: Bitmap? = null
         var words: List<Word> = emptyList()
+        var geo = ChequeGeometry.DEFAULT
         for (deg in rotations) {
             val suffix = if (deg == 0f) "" else " (${deg.toInt()}°)"
             val b = tracer.step("Straighten & size image$suffix", "Android graphics", { "${it.width}×${it.height}px" }) {
@@ -54,19 +58,26 @@ class ChequeReader {
             }) {
                 recognizer.process(InputImage.fromBitmap(b, 0)).await()
             }
-            val placed = tracer.step("Locate cheque fields$suffix", "CTS-2010 layout map", { ws ->
+            val raw = rawWords(text, b.width, b.height)
+            val g = tracer.step("Find printed anchors$suffix", "Layout detector (Pay · Rupees · ₹ · DDMMYYYY · sign)", { gg ->
+                "${gg.anchored.size}/5 fields anchored" + (gg.bank?.let { " · $it" } ?: "")
+            }) {
+                withContext(Dispatchers.Default) { LayoutDetector.detect(raw) }
+            }
+            val placed = tracer.step("Locate cheque fields$suffix", if (g.anchored.isEmpty()) "CTS-2010 default layout" else "Anchored layout", { ws ->
                 "${ws.count { it.field != null }} words placed in ${ws.mapNotNull { it.field }.distinct().size} fields"
             }) {
-                withContext(Dispatchers.Default) { place(text, b.width, b.height) }
+                withContext(Dispatchers.Default) { place(raw, g) }
             }
-            if (bmp == null || placed.count { it.field != null } > words.count { it.field != null }) {
-                bmp = b; words = placed
+            if (bmp == null || score(placed, g) > score(words, geo)) {
+                bmp = b; words = placed; geo = g
             }
             if (words.count { it.field != null } >= 6) break
         }
         val image = bmp!!
+        val geometry = geo
         val ink = tracer.step("Look for a signature", "Ink-density analysis", { "%.1f%% ink".format(it * 100) }) {
-            withContext(Dispatchers.Default) { inkRatio(image, ChequeLayout.regions.getValue(Field.SIGNATURE)) }
+            withContext(Dispatchers.Default) { inkRatio(image, geometry.regions.getValue(Field.SIGNATURE)) }
         }
         val reading = ChequeReading(
             dateText = join(words, Field.DATE),
@@ -75,7 +86,7 @@ class ChequeReader {
             figuresText = join(words, Field.FIGURES),
             signatureInk = ink,
         )
-        return Output(image, reading, words)
+        return Output(image, reading, words, geometry)
     }
 
     fun close() = recognizer.close()
@@ -95,14 +106,19 @@ class ChequeReader {
         return if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false)
     }
 
-    private fun place(text: Text, w: Int, h: Int): List<Word> = buildList {
+    /** Placed words plus a bonus per printed anchor found: the right rotation finds the labels. */
+    private fun score(ws: List<Word>, g: ChequeGeometry) = ws.count { it.field != null } + 3 * g.anchored.size
+
+    private fun rawWords(text: Text, w: Int, h: Int): List<OcrWord> = buildList {
         for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
             val r = el.boundingBox ?: continue
-            val box = NRect(r.left / w.toFloat(), r.top / h.toFloat(), r.right / w.toFloat(), r.bottom / h.toFloat())
-            val field = ChequeLayout.fieldAt(box.centerX, box.centerY)
-            val cleaned = clean(field, el.text) ?: continue
-            add(Word(cleaned, box, field))
+            add(OcrWord(el.text, NRect(r.left / w.toFloat(), r.top / h.toFloat(), r.right / w.toFloat(), r.bottom / h.toFloat())))
         }
+    }
+
+    private fun place(raw: List<OcrWord>, g: ChequeGeometry): List<Word> = raw.mapNotNull { ow ->
+        val field = g.fieldAt(ow.box.centerX, ow.box.centerY)
+        clean(field, ow.text)?.let { Word(it, ow.box, field) }
     }
 
     /** Drop the words a bank prints on every leaf so only handwriting reaches the rules. */

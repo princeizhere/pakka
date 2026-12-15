@@ -21,8 +21,8 @@ data class NRect(val left: Float, val top: Float, val right: Float, val bottom: 
 /**
  * Field positions on a CTS-2010 cheque leaf (203 x 92 mm, aspect ~2.2).
  * CTS-2010 standardises size and zones, but banks differ by a few millimetres, so the
- * reader assigns text by region *centre* and tolerates drift; a per-bank calibration
- * table is on the roadmap.
+ * reader first looks for the printed labels ([LayoutDetector]) and uses these default zones
+ * only for fields whose label it can't find.
  */
 object ChequeLayout {
     const val ASPECT = 2.2f

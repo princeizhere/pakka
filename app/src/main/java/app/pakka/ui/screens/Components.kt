@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
 import app.pakka.agent.CheckAgent
 import app.pakka.agent.TraceStep
-import app.pakka.core.cheque.ChequeLayout
 import app.pakka.core.cheque.Severity
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
@@ -115,7 +114,7 @@ fun AnnotatedCheque(result: CheckAgent.Result, modifier: Modifier = Modifier) {
             contentScale = ContentScale.FillBounds,
         )
         Canvas(Modifier.matchParentSize()) {
-            ChequeLayout.regions.forEach { (field, r) ->
+            result.geometry.regions.forEach { (field, r) ->
                 val sev = result.verdict.worstFor(field) ?: return@forEach
                 val c = Pk.color(sev)
                 val tl = Offset(r.left * size.width, r.top * size.height)

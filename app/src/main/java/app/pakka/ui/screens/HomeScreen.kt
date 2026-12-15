@@ -2,7 +2,9 @@ package app.pakka.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,13 +44,14 @@ val SAMPLES = listOf(
     Sample("samples/cheque_stale_unsigned.jpg", "Stale & unsigned", "4 months old, no signature"),
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onGuide: () -> Unit,
     onScan: () -> Unit,
     onCamera: () -> Unit,
     onSample: (Sample) -> Unit,
+    onEval: () -> Unit = {},
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -58,7 +61,8 @@ fun HomeScreen(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Long-press the logo for the developer evaluation screen.
+        Row(Modifier.combinedClickable(onClick = {}, onLongClick = onEval), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pk.Ink), contentAlignment = Alignment.Center) {
                 Icon(PkIcons.Check, null, tint = Pk.Green, modifier = Modifier.size(26.dp))
             }

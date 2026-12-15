@@ -14,6 +14,7 @@ import app.pakka.core.amount.HindiNumberParser
 import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Field
+import app.pakka.eval.EvalRunner
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
 import app.pakka.voice.Speaker
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT }
+enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL }
 enum class GuideStep { AMOUNT, PAYEE, REVIEW }
 
 data class GuideState(
@@ -49,6 +50,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val voice = VoiceInput(app)
     private val reader = ChequeReader()
     private val agent = CheckAgent(app, reader)
+    private val evalRunner = EvalRunner(app, agent)
+
+    var evalProgress by mutableStateOf<EvalRunner.Progress?>(null)
+        private set
+    val evalDir: String? get() = evalRunner.dir?.absolutePath
 
     var screen by mutableStateOf(Screen.HOME)
         private set
@@ -79,7 +85,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 GuideStep.REVIEW -> { guide = guide.copy(step = GuideStep.PAYEE); Screen.GUIDE_ASK }
             }
             Screen.GUIDE_WRITE -> Screen.GUIDE_ASK
-            Screen.CAMERA_CHECK, Screen.CHECKING -> Screen.HOME
+            Screen.CAMERA_CHECK, Screen.CHECKING, Screen.EVAL -> Screen.HOME
             Screen.RESULT -> if (checkingAgainstGuide) Screen.GUIDE_WRITE else Screen.HOME
         }
         return true
@@ -220,6 +226,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 checkError = e.message ?: "Couldn't read this image."
             }
         }
+    }
+
+    // ---------------------------------------------------------------- evaluation
+
+    fun runEval() {
+        if (evalProgress?.let { it.report == null } == true) return
+        speaker.stop()
+        viewModelScope.launch { evalRunner.run { evalProgress = it } }
     }
 
     override fun onCleared() {

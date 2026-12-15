@@ -22,6 +22,8 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
     data class Result(
         val bitmap: Bitmap,
         val words: List<ChequeReader.Word>,
+        val geometry: app.pakka.core.cheque.ChequeGeometry,
+        val reading: app.pakka.core.cheque.ChequeReading,
         val verdict: Verdict,
         val steps: List<TraceStep>,
         val totalMillis: Long,
@@ -64,6 +66,8 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
         return Result(
             bitmap = read.bitmap,
             words = read.words,
+            geometry = read.geometry,
+            reading = read.reading,
             verdict = verdict,
             steps = tracer.steps.value,
             totalMillis = tracer.totalMillis,
@@ -73,6 +77,7 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
                 is ImageSource.FromAsset -> "Sample: ${source.label}"
                 is ImageSource.FromBitmap -> "Camera"
                 is ImageSource.FromUri -> "Scanned cheque"
+                is ImageSource.FromFile -> "Test set: ${source.file.name}"
             },
             summaryHi = hi,
             summaryEn = en,
@@ -83,6 +88,7 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
         is ImageSource.FromAsset -> "Bundled sample image"
         is ImageSource.FromBitmap -> "CameraX · in-app frame"
         is ImageSource.FromUri -> "ML Kit Document Scanner · on-device"
+        is ImageSource.FromFile -> "Evaluation image (sideloaded)"
     }
 
     private fun summarise(v: Verdict): Pair<String, String> {
