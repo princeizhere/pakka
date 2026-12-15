@@ -74,10 +74,13 @@ class VoiceInput(private val context: Context) {
             }
 
             override fun onError(error: Int) {
-                val languageMissing = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                if (engine == Engine.ON_DEVICE && (languageMissing || error == SpeechRecognizer.ERROR_CLIENT)) {
-                    // The on-device model lacks this language: fall back, and say so in the trace.
+                // On-device recognisers vary by OEM (Samsung/Xiaomi report 11, 14, busy...). For anything other
+                // than "the user said nothing" or a missing permission, retry with the system recogniser.
+                val userSide = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                if (engine == Engine.ON_DEVICE && !userSide) {
+                    // Fall back, and say so in the trace.
                     begin(Engine.SYSTEM_OFFLINE_PREFERRED, languageTag, listener)
                     return
                 }

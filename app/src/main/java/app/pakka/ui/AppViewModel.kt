@@ -18,6 +18,8 @@ import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
 import app.pakka.voice.Speaker
 import app.pakka.voice.VoiceInput
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -63,6 +65,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** True while a check started from Guide mode, so the result compares paper against intent. */
     private var checkingAgainstGuide = false
+    private var checkJob: Job? = null
+
+    /** A scan launched now should be compared against the guide (write screen, or a rescan of a guide result). */
+    fun scanIsFromGuide(): Boolean =
+        screen == Screen.GUIDE_WRITE || (screen == Screen.RESULT && checkingAgainstGuide && guide.amount != null)
 
     // ---------------------------------------------------------------- navigation
 
@@ -71,6 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Returns false when the system should handle back (we're home). */
     fun back(): Boolean {
         voice.stop(); speaker.stop()
+        if (screen == Screen.CHECKING) { checkJob?.cancel(); checkJob = null }
         screen = when (screen) {
             Screen.HOME -> return false
             Screen.GUIDE_ASK -> when (guide.step) {
@@ -79,13 +87,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 GuideStep.REVIEW -> { guide = guide.copy(step = GuideStep.PAYEE); Screen.GUIDE_ASK }
             }
             Screen.GUIDE_WRITE -> Screen.GUIDE_ASK
-            Screen.CAMERA_CHECK, Screen.CHECKING -> Screen.HOME
+            Screen.CAMERA_CHECK -> Screen.HOME
+            Screen.CHECKING -> if (checkingAgainstGuide) Screen.GUIDE_WRITE else Screen.HOME
             Screen.RESULT -> if (checkingAgainstGuide) Screen.GUIDE_WRITE else Screen.HOME
         }
         return true
     }
 
-    fun home() { voice.stop(); speaker.stop(); screen = Screen.HOME }
+    fun home() { checkJob?.cancel(); checkJob = null; voice.stop(); speaker.stop(); screen = Screen.HOME }
 
     // ---------------------------------------------------------------- guide: ask
 
@@ -98,6 +107,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun listen() {
         if (guide.listening) { voice.stop(); guide = guide.copy(listening = false); return }
         speaker.stop()
+        if (!voice.isAvailable) {
+            guide = guide.copy(voiceError = "This phone has no speech recogniser. Please type instead.")
+            return
+        }
         val step = guide.step
         val started = SystemClock.elapsedRealtime()
         guide = guide.copy(listening = true, partial = "", voiceError = null)
@@ -127,6 +140,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         })
+    }
+
+    fun micDenied() {
+        guide = guide.copy(listening = false, voiceError = "Microphone is blocked. Type below, or allow the microphone in Settings → Apps → Pakka.")
     }
 
     private fun confirmPrompt(v: Long) =
@@ -210,13 +227,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkError = null
         speaker.stop()
         screen = Screen.CHECKING
-        viewModelScope.launch {
+        checkJob?.cancel()
+        checkJob = viewModelScope.launch {
             try {
                 val r = agent.run(source, if (fromGuide) expected() else null, t)
+                if (screen != Screen.CHECKING) return@launch // user left while we were reading
                 result = r
                 screen = Screen.RESULT
                 speaker.say(r.summaryHi, r.summaryEn)
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                checkError = "This photo is too large for the phone's memory. Try the document scanner or a smaller photo."
+            } catch (e: Throwable) {
                 checkError = e.message ?: "Couldn't read this image."
             }
         }

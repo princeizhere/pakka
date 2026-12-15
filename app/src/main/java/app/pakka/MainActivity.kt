@@ -35,9 +35,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PakkaApp(vm: AppViewModel = viewModel()) {
     val context = LocalContext.current
-    // Decided when the image arrives: a scan started from the write-along guide is checked against intent.
+    // A scan from the write-along guide (or a rescan of a guide result) is checked against intent.
     val scan = rememberChequeScanner(
-        onImage = { uri -> vm.check(ImageSource.FromUri(uri), fromGuide = vm.screen == Screen.GUIDE_WRITE) },
+        onImage = { uri -> vm.check(ImageSource.FromUri(uri), fromGuide = vm.scanIsFromGuide()) },
         onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
     )
 

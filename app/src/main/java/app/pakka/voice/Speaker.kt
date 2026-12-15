@@ -9,6 +9,8 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
 
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false
+    /** A line asked for before the engine finished starting; spoken from onInit. */
+    private var pending: Pair<String, String>? = null
     var hindi = false
         private set
     var enabled = true
@@ -20,15 +22,17 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
         hindi = r >= TextToSpeech.LANG_AVAILABLE
         if (!hindi) tts.setLanguage(Locale.forLanguageTag("en-IN"))
         tts.setSpeechRate(0.95f)
+        pending?.let { (hi, en) -> pending = null; say(hi, en) }
     }
 
     /** Speak [hi] if a Hindi voice is installed, otherwise [en]. */
     fun say(hi: String, en: String) {
-        if (!ready || !enabled) return
+        if (!enabled) return
+        if (!ready) { pending = hi to en; return }
         tts.speak(if (hindi) hi else en, TextToSpeech.QUEUE_FLUSH, null, "pakka-${System.nanoTime()}")
     }
 
-    fun stop() { if (ready) tts.stop() }
+    fun stop() { pending = null; if (ready) tts.stop() }
 
     fun shutdown() = tts.shutdown()
 }
