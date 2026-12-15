@@ -9,7 +9,7 @@ import app.pakka.core.slip.Profile
 import app.pakka.core.slip.SlipRules
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.NRect
-import app.pakka.llm.VlmReader
+import app.pakka.llm.SecondReader
 import app.pakka.core.cheque.ChequeRules
 import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Severity
@@ -27,7 +27,8 @@ import java.time.LocalDate
 class CheckAgent(
     private val context: Context,
     private val reader: ChequeReader,
-    private val vlm: VlmReader? = null,
+    /** Which second reader to use right now (GPU/CPU Gemma or the NPU model); null = OCR only. */
+    private val secondReader: () -> SecondReader? = { null },
 ) {
 
     data class Result(
@@ -115,33 +116,34 @@ class CheckAgent(
         )
     }
 
-    /** Run the on-device VLM over the words line, if a model is installed. Labelled honestly either way. */
+    /** Run the on-device model over the words line, if one is installed. Labelled honestly either way. */
     private suspend fun secondRead(read: ChequeReader.Output, tracer: Tracer): ChequeReading {
-        val v = vlm
+        val v = secondReader()
         if (v == null || !v.isInstalled()) {
-            tracer.step("Second reader for words", "Not installed · OCR only", { "sideload a .litertlm model to enable" }) { }
+            tracer.step("Second reader for words", "Not installed · OCR only", { "sideload a model to enable" }) { }
             return read.reading
         }
-        if (v.loaded == null) {
-            val l = tracer.step("Load on-device model", "LiteRT-LM", { l ->
-                l?.let { "${it.model} on ${it.accel.label} in ${it.loadMillis} ms" } ?: "failed: ${v.loadError}"
+        if (v.engineLabel == null) {
+            val l = tracer.step("Load on-device model", if (v.id == "npu") "Qualcomm GenieX" else "LiteRT-LM", { l ->
+                l ?: "failed: ${v.loadError}"
             }) { v.ensureLoaded() }
             if (l == null) return read.reading
         }
         val crop = cropRegion(read.bitmap, read.geometry.regions.getValue(Field.WORDS))
-        val tool = v.loaded?.let { "${it.model} · ${it.accel.label} · on-device" } ?: "LiteRT-LM"
+        val tool = "${v.engineLabel ?: v.id} · on-device"
         val t = runCatching {
             tracer.step("Second read: amount in words", tool, { t ->
                 if (t == null) "no answer" else {
                     val temp = Vitals.read(context).batteryTempC?.let { " · %.1f°C".format(it) } ?: ""
-                    "\"${t.text}\" · ${t.tokens?.let { "$it tokens · " } ?: ""}${t.millis} ms$temp"
+                    val speed = t.decodeTokensPerSec?.let { " · %.1f tok/s".format(it) } ?: ""
+                    "\"${t.text}\" · ${t.tokens?.let { "$it tokens · " } ?: ""}${t.millis} ms$speed$temp"
                 }
-            }) { v.transcribeWords(crop) }
+            }) { v.transcribe(crop) }
         }.getOrNull()
         return if (t == null || t.text.isBlank()) read.reading else read.reading.copy(wordsSecondText = t.text)
     }
 
-    private fun cropRegion(b: Bitmap, r: NRect): Bitmap {
+    fun cropRegion(b: Bitmap, r: NRect): Bitmap {
         val padX = 0.01f; val padY = 0.02f
         val x0 = ((r.left - padX) * b.width).toInt().coerceIn(0, b.width - 2)
         val y0 = ((r.top - padY) * b.height).toInt().coerceIn(0, b.height - 2)

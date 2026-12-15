@@ -17,6 +17,14 @@ android {
         versionName = "0.1.0"
     }
 
+    // standard: every phone. snapdragon: adds Qualcomm GenieX (≈240 MB of NPU/GPU runtimes) for
+    // the NPU reader and the GPU-vs-NPU benchmark on Snapdragon 8 Elite-class phones (iQOO 16).
+    flavorDimensions += "npu"
+    productFlavors {
+        create("standard") { dimension = "npu"; isDefault = true }
+        create("snapdragon") { dimension = "npu"; versionNameSuffix = "-snapdragon" }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -68,6 +76,8 @@ dependencies {
     implementation(libs.opencv)
     // Fingerprint / face / screen-lock unlock for the encrypted profile
     implementation(libs.androidx.biometric)
+    // Qualcomm GenieX: Snapdragon NPU (QAIRT/HTP) runtime, snapdragon flavour only
+    add("snapdragonImplementation", libs.geniex)
 
     testImplementation(libs.junit)
 }

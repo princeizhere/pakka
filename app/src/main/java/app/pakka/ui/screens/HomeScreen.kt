@@ -53,6 +53,7 @@ fun HomeScreen(
     onSample: (Sample) -> Unit,
     onEval: () -> Unit = {},
     onSlips: () -> Unit = {},
+    onAssisted: () -> Unit = {},
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -155,6 +156,11 @@ fun HomeScreen(
             }
         }
         Gap(20.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill("Assisted mode · BC agents", PkIcons.Shield, modifier = Modifier.clickable(onClick = onAssisted))
+            Pill("On-device AI lab", modifier = Modifier.clickable(onClick = onEval))
+        }
+        Gap(16.dp)
         Text(
             "Corrections aren't accepted on CTS cheques except the date, so a mistake costs a fresh leaf. Pakka exists to catch it first.",
             style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,

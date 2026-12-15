@@ -13,6 +13,7 @@ litertlm = "0.20.1"
 sherpaOnnx = "2.0.4"
 opencv = "5.1.0"
 biometric = "1.4.0"
+geniex = "0.12.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -34,6 +35,7 @@ litertlm = { module = "com.google.ai.edge.litertlm:litertlm-android", version.re
 sherpa-onnx = { module = "com.k2fsa:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
 opencv = { module = "org.opencv:opencv", version.ref = "opencv" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+geniex = { module = "com.qualcomm.qti:geniex-android", version.ref = "geniex" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

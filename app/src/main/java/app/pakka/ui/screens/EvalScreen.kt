@@ -32,8 +32,14 @@ fun EvalScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().background(Pk.Mist).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        TopBar("Evaluation", "Bundled samples + eval/truth.csv", onBack = { vm.back() })
+        TopBar("On-device AI lab", "Benchmark · evaluation · engines", onBack = { vm.back() })
         Column(Modifier.padding(20.dp)) {
+            EnginesCard(vm)
+            Gap(16.dp)
+            BenchmarkCard(vm)
+            Gap(16.dp)
+            Text("Accuracy evaluation", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+            Gap(4.dp)
             Text(
                 "Folder: ${vm.evalDir ?: "unavailable"}",
                 style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
@@ -69,3 +75,62 @@ fun EvalScreen(vm: AppViewModel) {
         }
     }
 }
+
+@Composable
+private fun EnginesCard(vm: AppViewModel) {
+    SectionCard {
+        Column {
+            Text("Engines on this phone", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+            Gap(6.dp)
+            Text("OCR: ML Kit Text Recognition v2 · always on", color = Pk.Ink)
+            Text("Words, 2nd reader (GPU/CPU): " + (if (vm.vlm.isInstalled()) "Gemma 4 E2B installed" else "not installed"), color = Pk.Ink)
+            Text("Words, 2nd reader (NPU): " + when {
+                !vm.npu.runtimeIncluded -> "not in this build (snapdragon build has it)"
+                vm.npu.isInstalled() -> "model installed"
+                else -> "runtime ready, no model"
+            }, color = Pk.Ink)
+            Text("Folder: ${vm.models.pushDir?.absolutePath ?: "-"}", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+            if (vm.npu.isInstalled()) {
+                Gap(6.dp)
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Use the NPU reader for checks", color = Pk.Ink, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = vm.useNpu, onCheckedChange = { vm.useNpu = it })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BenchmarkCard(vm: AppViewModel) {
+    val b = vm.benchProgress
+    SectionCard {
+        Column {
+            Text("GPU vs CPU vs NPU", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+            Text("Reads the words line of the specimen cheque 5 times on each installed engine. Measures latency, speed, battery and temperature.",
+                style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+            Gap(10.dp)
+            Button(
+                onClick = vm::runBenchmark, enabled = !vm.benchRunning,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink),
+            ) { Text(if (vm.benchRunning) "Running…" else "Run benchmark") }
+            b?.let {
+                Gap(8.dp)
+                Text(it.status, color = Pk.Ink, style = MaterialTheme.typography.bodyMedium)
+                it.rows.forEach { r ->
+                    Gap(6.dp)
+                    Text(r.backend, style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+                    Text(
+                        r.error?.let { e -> "Error: $e" } ?: ("median ${r.medianMs} ms · load ${r.loadMs} ms" +
+                            (r.decodeTokPerSec?.let { s -> " · %.1f tok/s".format(s) } ?: "") +
+                            " · ${r.tempStartC ?: "?"}→${r.tempEndC ?: "?"}°C · ${r.thermalEnd}"),
+                        style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
+                    )
+                }
+                if (!it.report.isNullOrEmpty()) Text("Saved as eval/benchmark.md", style = MaterialTheme.typography.labelMedium, color = Pk.InkSoft)
+            }
+        }
+    }
+}
+

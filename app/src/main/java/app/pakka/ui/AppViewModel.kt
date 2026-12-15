@@ -21,7 +21,12 @@ import app.pakka.profile.ProfileVault
 import app.pakka.profile.Unlock
 import androidx.fragment.app.FragmentActivity
 import app.pakka.eval.EvalRunner
+import app.pakka.eval.Benchmark
+import app.pakka.audit.AuditStore
+import app.pakka.core.audit.AuditChain
+import androidx.compose.runtime.mutableStateListOf
 import app.pakka.llm.ModelStore
+import app.pakka.llm.NpuBackends
 import app.pakka.llm.VlmReader
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
@@ -32,7 +37,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL, SLIPS, PROFILE }
+enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL, SLIPS, PROFILE, ASSISTED }
 enum class GuideStep { AMOUNT, PAYEE, REVIEW }
 
 data class GuideState(
@@ -62,14 +67,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val reader = ChequeReader()
     val models = ModelStore(app)
     val vlm = VlmReader(app, models)
+    val npu = NpuBackends.create(app, models)
+    /** Which second reader checks use: Gemma on GPU/CPU, or the NPU model when installed and chosen. */
+    var useNpu by mutableStateOf(false)
     private val indic = IndicAsr(models)
     private val voice = VoiceInput(app, indic, viewModelScope)
-    private val agent = CheckAgent(app, reader, vlm)
+    private val agent = CheckAgent(app, reader) { if (useNpu && npu.isInstalled()) npu else vlm }
     private val evalRunner = EvalRunner(app, agent)
 
     var evalProgress by mutableStateOf<EvalRunner.Progress?>(null)
         private set
     val evalDir: String? get() = evalRunner.dir?.absolutePath
+
+    // ---------------------------------------------------------------- benchmark (GPU vs CPU vs NPU)
+    private val benchmark by lazy { Benchmark(getApplication(), vlm, npu) }
+    var benchProgress by mutableStateOf<Benchmark.Progress?>(null)
+        private set
+    val benchRunning get() = benchProgress?.let { it.report == null } == true
+
+    fun runBenchmark() {
+        if (benchRunning) return
+        speaker.stop()
+        viewModelScope.launch {
+            runCatching { benchmark.run { benchProgress = it } }
+                .onFailure { benchProgress = Benchmark.Progress("Failed: ${it.message}", benchProgress?.rows.orEmpty(), "") }
+        }
+    }
+
+    // ---------------------------------------------------------------- assisted mode (BC agents)
+    private val auditStore = AuditStore(app)
+    var audit by mutableStateOf(auditStore.load())
+        private set
+    var agentName by mutableStateOf("")
+    val queue = mutableStateListOf<String>()
+    var activeCustomer by mutableStateOf<String?>(null)
+        private set
+    private var customerCounter = 0
+
+    fun addCustomer(label: String) {
+        val l = label.trim().ifEmpty { "Customer ${++customerCounter}" }
+        if (l !in queue) queue += l
+    }
+
+    fun serve(customer: String) { activeCustomer = customer }
+    fun finishCustomer() { activeCustomer?.let { queue.remove(it) }; activeCustomer = null }
+    fun auditBrokenAt(): Int? = AuditChain.firstBroken(audit)
+
+    private fun record(r: CheckAgent.Result) {
+        val customer = activeCustomer ?: return
+        val png = java.io.ByteArrayOutputStream().also { r.bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val v = r.verdict
+        val outcome = when {
+            v.errors.isNotEmpty() -> "${v.errors.size} problem(s)"
+            v.warnings.isNotEmpty() -> "Re-check"
+            else -> "Ready"
+        }
+        val engines = r.steps.filter { it.name.startsWith("Read") || it.name.startsWith("Second read") }.joinToString(" + ") { it.tool }
+        val e = AuditChain.append(
+            audit, System.currentTimeMillis(), agentName.ifBlank { "Agent" }, customer, r.kind.en, outcome,
+            v.findings.filter { it.severity != app.pakka.core.cheque.Severity.PASS }.joinToString(",") { it.code }.ifEmpty { "all checks passed" },
+            (v.figuresValue ?: v.wordsValue)?.let { "₹" + IndianAmountWords.groupIndian(it) } ?: "-",
+            engines, AuditChain.sha256(png),
+        )
+        auditStore.append(e)
+        audit = audit + e
+    }
 
     var screen by mutableStateOf(Screen.HOME)
         private set
@@ -144,11 +206,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 GuideStep.REVIEW -> { guide = guide.copy(step = GuideStep.PAYEE); Screen.GUIDE_ASK }
             }
             Screen.GUIDE_WRITE -> Screen.GUIDE_ASK
-            Screen.CAMERA_CHECK, Screen.CHECKING -> if (docKind.isSlip) Screen.SLIPS else Screen.HOME
-            Screen.EVAL, Screen.SLIPS -> Screen.HOME
+            Screen.CAMERA_CHECK, Screen.CHECKING -> when {
+                activeCustomer != null -> Screen.ASSISTED
+                docKind.isSlip -> Screen.SLIPS
+                else -> Screen.HOME
+            }
+            Screen.EVAL, Screen.SLIPS, Screen.ASSISTED -> Screen.HOME
             Screen.PROFILE -> Screen.SLIPS
             Screen.RESULT -> when {
                 checkingAgainstGuide -> Screen.GUIDE_WRITE
+                activeCustomer != null -> Screen.ASSISTED
                 docKind.isSlip -> Screen.SLIPS
                 else -> Screen.HOME
             }
@@ -322,6 +389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     Profile(guide.name, guide.account) else profile
                 val r = agent.run(source, if (fromGuide) expected() else null, t, kind = docKind, profile = if (docKind.isSlip) against else null)
                 result = r
+                record(r)
                 screen = Screen.RESULT
                 speaker.say(r.summaryHi, r.summaryEn)
             } catch (e: Exception) {
@@ -343,6 +411,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         speaker.shutdown()
         reader.close()
         vlm.close()
+        npu.close()
         indic.close()
     }
 }

@@ -19,6 +19,7 @@ import app.pakka.ui.Screen
 import app.pakka.ui.screens.CameraScreen
 import app.pakka.ui.screens.CheckingScreen
 import app.pakka.ui.screens.EvalScreen
+import app.pakka.ui.screens.AssistedScreen
 import app.pakka.ui.screens.ProfileScreen
 import app.pakka.ui.screens.SlipsScreen
 import app.pakka.core.cheque.DocKind
@@ -61,6 +62,7 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
                 onSample = { vm.check(ImageSource.FromAsset(it.asset, it.label), fromGuide = false, kind = DocKind.CHEQUE) },
                 onEval = { vm.open(Screen.EVAL) },
                 onSlips = { vm.open(Screen.SLIPS) },
+                onAssisted = { vm.open(Screen.ASSISTED) },
             )
             Screen.GUIDE_ASK -> GuideAskScreen(vm)
             Screen.GUIDE_WRITE -> CameraScreen(vm, guideMode = true, onScanner = scan)
@@ -71,6 +73,7 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
             Screen.SLIPS -> SlipsScreen(vm, onScan = scan,
                 onSample = { s, kind -> vm.check(ImageSource.FromAsset(s.asset, s.label), fromGuide = false, kind = kind) })
             Screen.PROFILE -> ProfileScreen(vm)
+            Screen.ASSISTED -> AssistedScreen(vm, onScan = scan)
         }
     }
 }

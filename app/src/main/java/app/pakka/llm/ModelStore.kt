@@ -29,6 +29,9 @@ class ModelStore(private val context: Context) {
         listOfNotNull(pushDir, importDir).flatMap { d -> d.listFiles { f -> f.isDirectory }.orEmpty().toList() }
             .firstOrNull { File(it, "tokens.txt").exists() && it.listFiles { f -> f.name.endsWith(".onnx") }.orEmpty().isNotEmpty() }
 
+    /** Manifest for the NPU model bundle (snapdragon flavour). */
+    fun npuManifest(): File? = listOfNotNull(pushDir, importDir).map { File(it, "npu/pakka-npu.json") }.firstOrNull { it.exists() }
+
     /** Copy a user-picked model into private storage. Returns the new file. */
     suspend fun import(uri: Uri, name: String): File = withContext(Dispatchers.IO) {
         val out = File(importDir, name)
