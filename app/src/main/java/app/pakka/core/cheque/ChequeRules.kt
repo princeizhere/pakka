@@ -1,6 +1,6 @@
 package app.pakka.core.cheque
 
-import app.pakka.core.amount.EnglishAmountParser
+import app.pakka.core.amount.WordsFusion
 import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.amount.Fuzzy
 import java.time.LocalDate
@@ -30,7 +30,7 @@ object ChequeRules {
 
         // ---- Amount: figures vs words -------------------------------------------------
         val figures = parseFigures(reading.figuresText)
-        val words = EnglishAmountParser.parse(reading.wordsText)
+        val words = WordsFusion.fuse(reading.wordsText, reading.wordsSecondText)
         val wordsValue = words.value
 
         when {
@@ -46,7 +46,11 @@ object ChequeRules {
                 out += Finding("WORDS_UNREADABLE", Field.WORDS, Severity.WARNING,
                     "Couldn't read the amount in words. Please check it says ${IndianAmountWords.spell(figures)}.",
                     "शब्दों में लिखी रकम पढ़ी नहीं जा सकी। जाँच लें कि उसमें ${IndianAmountWords.spell(figures)} लिखा है।")
-            figures != wordsValue && words.isClean ->
+            words.agreement == WordsFusion.Agreement.DISAGREE ->
+                out += Finding("WORDS_READERS_DISAGREE", Field.WORDS, Severity.WARNING,
+                    "The two on-device readers disagree on the amount in words (₹${fmt(words.primaryValue!!)} vs ₹${fmt(words.secondValue!!)}); figures say ₹${fmt(figures)}. Please re-check the words line.",
+                    "शब्दों में लिखी रकम दो तरह से पढ़ी गई (₹${fmt(words.primaryValue!!)} या ₹${fmt(words.secondValue!!)}); अंकों में ₹${fmt(figures)} है। शब्दों वाली लाइन दोबारा जाँचें।")
+            figures != wordsValue && words.confident ->
                 out += Finding("WORDS_FIGURES_MISMATCH", Field.WORDS, Severity.ERROR,
                     "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Banks return such cheques, and corrections aren't allowed: use a fresh leaf.",
                     "शब्दों में ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। बैंक ऐसा चेक लौटा देता है, और काट-छाँट मान्य नहीं है। नया चेक लें।")

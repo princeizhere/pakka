@@ -2,6 +2,7 @@ package app.pakka.eval
 
 import app.pakka.core.amount.EnglishAmountParser
 import app.pakka.core.amount.Fuzzy
+import app.pakka.core.amount.WordsFusion
 import app.pakka.core.cheque.ChequeDateParser
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.ChequeRules
@@ -47,14 +48,21 @@ data class Score(
     val plantedMismatch: Boolean,
     val mismatchCaught: Boolean,
     val millis: Long,
+    /** Words correct from ML Kit alone (the baseline the VLM must beat). */
+    val wordsOcrOnly: Boolean = false,
+    /** Whether a second (VLM) reading was available for this cheque. */
+    val hadSecondReader: Boolean = false,
 ) {
     val allFieldsCorrect get() = fields.values.all { it }
 }
 
 object EvalScoring {
 
+    private val CAUGHT = setOf("WORDS_FIGURES_MISMATCH", "WORDS_FIGURES_MAYBE_MISMATCH", "WORDS_READERS_DISAGREE")
+
     fun score(truth: Truth, reading: ChequeReading, verdict: Verdict, millis: Long): Score {
-        val words = EnglishAmountParser.parse(reading.wordsText).value
+        val ocrWords = EnglishAmountParser.parse(reading.wordsText).value
+        val words = WordsFusion.fuse(reading.wordsText, reading.wordsSecondText).value
         val figures = ChequeRules.parseFigures(reading.figuresText)
         val date = (ChequeDateParser.parse(reading.dateText) as? ChequeDateParser.Result.Ok)?.date
         val payeeOk = when (val p = truth.payee) {
@@ -69,8 +77,9 @@ object EvalScoring {
             Field.FIGURES to (figures == truth.figuresAmount),
             Field.SIGNATURE to (inkSigned == truth.signed),
         )
-        val caught = verdict.findings.any { it.code == "WORDS_FIGURES_MISMATCH" || it.code == "WORDS_FIGURES_MAYBE_MISMATCH" }
-        return Score(truth.file, fields, truth.plantedMismatch, caught, millis)
+        val caught = verdict.findings.any { it.code in CAUGHT }
+        return Score(truth.file, fields, truth.plantedMismatch, caught, millis,
+            wordsOcrOnly = ocrWords == truth.wordsAmount, hadSecondReader = reading.wordsSecondText != null)
     }
 
     fun report(scores: List<Score>, device: String): String = buildString {
@@ -85,6 +94,13 @@ object EvalScoring {
         appendLine("|---|---|")
         appendLine("| All 5 fields correct | ${scores.count { it.allFieldsCorrect }} / $n |")
         Field.entries.forEach { f -> appendLine("| ${f.en} correct | ${scores.count { it.fields[f] == true }} / $n |") }
+        val vlm = scores.filter { it.hadSecondReader }
+        if (vlm.isNotEmpty()) {
+            appendLine("| Words, ML Kit only (VLM runs) | ${vlm.count { it.wordsOcrOnly }} / ${vlm.size} |")
+            appendLine("| Words, ML Kit + VLM (VLM runs) | ${vlm.count { it.fields[Field.WORDS] == true }} / ${vlm.size} |")
+        } else {
+            appendLine("| VLM second reader | not installed |")
+        }
         val planted = scores.filter { it.plantedMismatch }
         appendLine("| Planted words≠figures caught | ${planted.count { it.mismatchCaught }} / ${planted.size} |")
         val clean = scores.filter { !it.plantedMismatch }

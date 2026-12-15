@@ -20,8 +20,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Phones only (iQOO 16 is arm64); keeps the APK small.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // 64-bit phones only: iQOO 16 is arm64, and LiteRT-LM ships no 32-bit library.
+            ndk { abiFilters += listOf("arm64-v8a") }
             // Prototype builds are signed with the debug key so the APK installs anywhere.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -56,6 +56,9 @@ dependencies {
 
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.docscanner)
+
+    // On-device LLM runtime (Gemma 4 E2B .litertlm, sideloaded; never downloaded by the app)
+    implementation(libs.litertlm)
 
     testImplementation(libs.junit)
 }

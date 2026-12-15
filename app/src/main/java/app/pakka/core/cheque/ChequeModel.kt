@@ -48,6 +48,8 @@ data class ChequeReading(
     val figuresText: String?,
     /** Fraction of dark "ink" pixels in the signature zone; null if not measured. */
     val signatureInk: Float?,
+    /** Second, independent transcription of the words line by the on-device VLM; null if not run. */
+    val wordsSecondText: String? = null,
 )
 
 /** What the user asked for in Guide mode, used to check the paper matches their intent. */

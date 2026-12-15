@@ -2,7 +2,11 @@ package app.pakka.agent
 
 import android.content.Context
 import android.graphics.Bitmap
-import app.pakka.core.amount.EnglishAmountParser
+import app.pakka.core.amount.WordsFusion
+import app.pakka.core.cheque.ChequeReading
+import app.pakka.core.cheque.Field
+import app.pakka.core.cheque.NRect
+import app.pakka.llm.VlmReader
 import app.pakka.core.cheque.ChequeRules
 import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Severity
@@ -17,13 +21,17 @@ import java.time.LocalDate
  * Each stage is a traced step with the engine that ran it. The language of the explanation is
  * produced by templates attached to deterministic rules, so Pakka never "hallucinates" a verdict.
  */
-class CheckAgent(private val context: Context, private val reader: ChequeReader) {
+class CheckAgent(
+    private val context: Context,
+    private val reader: ChequeReader,
+    private val vlm: VlmReader? = null,
+) {
 
     data class Result(
         val bitmap: Bitmap,
         val words: List<ChequeReader.Word>,
         val geometry: app.pakka.core.cheque.ChequeGeometry,
-        val reading: app.pakka.core.cheque.ChequeReading,
+        val reading: ChequeReading,
         val verdict: Verdict,
         val steps: List<TraceStep>,
         val totalMillis: Long,
@@ -46,18 +54,23 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
             source.load(context)
         }
         val read = reader.read(image, tracer)
+        val reading = secondRead(read, tracer)
 
-        tracer.step("Parse amount in words", "Fuzzy Indian-numbering parser", { r ->
-            when {
-                r.value == null -> "no amount found"
-                r.isClean -> "₹${r.value}"
-                else -> "₹${r.value} (corrected ${r.correctedTokens}, unknown ${r.unknownTokens.size})"
+        tracer.step("Parse amount in words", "Fuzzy Indian-numbering parser", { f ->
+            val v = f.value?.let { "₹$it" } ?: "no amount found"
+            when (f.agreement) {
+                WordsFusion.Agreement.SINGLE_READER -> if (f.confident) v else "$v (fuzzy-corrected)"
+                WordsFusion.Agreement.AGREE -> "$v · both readers agree"
+                WordsFusion.Agreement.DISAGREE -> "readers disagree: ₹${f.primaryValue} vs ₹${f.secondValue}"
+                WordsFusion.Agreement.ONLY_PRIMARY -> "$v · OCR only"
+                WordsFusion.Agreement.ONLY_SECOND -> "$v · model only"
+                WordsFusion.Agreement.NEITHER -> v
             }
-        }) { EnglishAmountParser.parse(read.reading.wordsText) }
+        }) { WordsFusion.fuse(reading.wordsText, reading.wordsSecondText) }
 
         val verdict = tracer.step("Apply bank rules", "RBI/CTS rule engine (deterministic)", { v ->
             "${v.errors.size} errors · ${v.warnings.size} warnings"
-        }) { ChequeRules.evaluate(read.reading, today, expected) }
+        }) { ChequeRules.evaluate(reading, today, expected) }
 
         val (hi, en) = tracer.step("Explain in Hindi", "Rule templates → Android TTS", { "${it.first.length} chars" }) {
             summarise(verdict)
@@ -67,7 +80,7 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
             bitmap = read.bitmap,
             words = read.words,
             geometry = read.geometry,
-            reading = read.reading,
+            reading = reading,
             verdict = verdict,
             steps = tracer.steps.value,
             totalMillis = tracer.totalMillis,
@@ -82,6 +95,41 @@ class CheckAgent(private val context: Context, private val reader: ChequeReader)
             summaryHi = hi,
             summaryEn = en,
         )
+    }
+
+    /** Run the on-device VLM over the words line, if a model is installed. Labelled honestly either way. */
+    private suspend fun secondRead(read: ChequeReader.Output, tracer: Tracer): ChequeReading {
+        val v = vlm
+        if (v == null || !v.isInstalled()) {
+            tracer.step("Second reader for words", "Not installed · OCR only", { "sideload a .litertlm model to enable" }) { }
+            return read.reading
+        }
+        if (v.loaded == null) {
+            val l = tracer.step("Load on-device model", "LiteRT-LM", { l ->
+                l?.let { "${it.model} on ${it.accel.label} in ${it.loadMillis} ms" } ?: "failed: ${v.loadError}"
+            }) { v.ensureLoaded() }
+            if (l == null) return read.reading
+        }
+        val crop = cropRegion(read.bitmap, read.geometry.regions.getValue(Field.WORDS))
+        val tool = v.loaded?.let { "${it.model} · ${it.accel.label} · on-device" } ?: "LiteRT-LM"
+        val t = runCatching {
+            tracer.step("Second read: amount in words", tool, { t ->
+                if (t == null) "no answer" else {
+                    val temp = Vitals.read(context).batteryTempC?.let { " · %.1f°C".format(it) } ?: ""
+                    "\"${t.text}\" · ${t.tokens?.let { "$it tokens · " } ?: ""}${t.millis} ms$temp"
+                }
+            }) { v.transcribeWords(crop) }
+        }.getOrNull()
+        return if (t == null || t.text.isBlank()) read.reading else read.reading.copy(wordsSecondText = t.text)
+    }
+
+    private fun cropRegion(b: Bitmap, r: NRect): Bitmap {
+        val padX = 0.01f; val padY = 0.02f
+        val x0 = ((r.left - padX) * b.width).toInt().coerceIn(0, b.width - 2)
+        val y0 = ((r.top - padY) * b.height).toInt().coerceIn(0, b.height - 2)
+        val x1 = ((r.right + padX) * b.width).toInt().coerceIn(x0 + 1, b.width)
+        val y1 = ((r.bottom + padY) * b.height).toInt().coerceIn(y0 + 1, b.height)
+        return Bitmap.createBitmap(b, x0, y0, x1 - x0, y1 - y0)
     }
 
     private fun sourceTool(s: ImageSource) = when (s) {

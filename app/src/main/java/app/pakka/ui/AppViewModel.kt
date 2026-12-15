@@ -15,6 +15,8 @@ import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Field
 import app.pakka.eval.EvalRunner
+import app.pakka.llm.ModelStore
+import app.pakka.llm.VlmReader
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
 import app.pakka.voice.Speaker
@@ -49,7 +51,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val speaker = Speaker(app)
     private val voice = VoiceInput(app)
     private val reader = ChequeReader()
-    private val agent = CheckAgent(app, reader)
+    val models = ModelStore(app)
+    val vlm = VlmReader(app, models)
+    private val agent = CheckAgent(app, reader, vlm)
     private val evalRunner = EvalRunner(app, agent)
 
     var evalProgress by mutableStateOf<EvalRunner.Progress?>(null)
@@ -240,5 +244,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         voice.stop()
         speaker.shutdown()
         reader.close()
+        vlm.close()
     }
 }
