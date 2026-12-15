@@ -43,7 +43,7 @@ class EvalRunner(private val context: Context, private val agent: CheckAgent) {
             val tracer = Tracer()
             val r = runCatching { agent.run(src, null, tracer) }.getOrNull()
             scores += if (r == null) {
-                Score(truth.file, app.pakka.core.cheque.Field.entries.associateWith { false }, truth.plantedMismatch, false, tracer.totalMillis)
+                Score(truth.file, app.pakka.core.cheque.DocKind.CHEQUE.fields.associateWith { false }, truth.plantedMismatch, false, tracer.totalMillis)
             } else {
                 EvalScoring.score(truth, r.reading, r.verdict, r.totalMillis)
             }

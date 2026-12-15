@@ -169,7 +169,7 @@ private fun ReadValues(r: CheckAgent.Result) {
             }
             if (open) {
                 val byField = r.words.groupBy { it.field }
-                Field.entries.filter { it != Field.SIGNATURE }.forEach { f ->
+                r.kind.fields.filter { it != Field.SIGNATURE }.forEach { f ->
                     Gap(6.dp)
                     Text(f.en, style = MaterialTheme.typography.labelMedium, color = Pk.InkSoft)
                     Text(

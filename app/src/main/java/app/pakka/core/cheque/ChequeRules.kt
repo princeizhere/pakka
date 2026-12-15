@@ -28,56 +28,7 @@ object ChequeRules {
     fun evaluate(reading: ChequeReading, today: LocalDate, expected: Expected? = null): Verdict {
         val out = mutableListOf<Finding>()
 
-        // ---- Amount: figures vs words -------------------------------------------------
-        val figures = parseFigures(reading.figuresText)
-        val words = WordsFusion.fuse(reading.wordsText, reading.wordsSecondText)
-        val wordsValue = words.value
-
-        when {
-            figures == null && wordsValue == null && reading.figuresText.isNullOrBlank() && reading.wordsText.isNullOrBlank() ->
-                out += Finding("AMOUNT_MISSING", Field.FIGURES, Severity.ERROR,
-                    "The amount is not filled in.",
-                    "रकम नहीं भरी गई है।")
-            figures == null ->
-                out += Finding("FIGURES_UNREADABLE", Field.FIGURES, Severity.WARNING,
-                    "Couldn't read the amount in figures. Write the digits clearly inside the ₹ box.",
-                    "अंकों में लिखी रकम पढ़ी नहीं जा सकी। ₹ वाले बॉक्स में अंक साफ़ लिखें।")
-            wordsValue == null ->
-                out += Finding("WORDS_UNREADABLE", Field.WORDS, Severity.WARNING,
-                    "Couldn't read the amount in words. Please check it says ${IndianAmountWords.spell(figures)}.",
-                    "शब्दों में लिखी रकम पढ़ी नहीं जा सकी। जाँच लें कि उसमें ${IndianAmountWords.spell(figures)} लिखा है।")
-            words.agreement == WordsFusion.Agreement.DISAGREE ->
-                out += Finding("WORDS_READERS_DISAGREE", Field.WORDS, Severity.WARNING,
-                    "The two on-device readers disagree on the amount in words (₹${fmt(words.primaryValue!!)} vs ₹${fmt(words.secondValue!!)}); figures say ₹${fmt(figures)}. Please re-check the words line.",
-                    "शब्दों में लिखी रकम दो तरह से पढ़ी गई (₹${fmt(words.primaryValue!!)} या ₹${fmt(words.secondValue!!)}); अंकों में ₹${fmt(figures)} है। शब्दों वाली लाइन दोबारा जाँचें।")
-            figures != wordsValue && words.confident ->
-                out += Finding("WORDS_FIGURES_MISMATCH", Field.WORDS, Severity.ERROR,
-                    "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Banks return such cheques, and corrections aren't allowed: use a fresh leaf.",
-                    "शब्दों में ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। बैंक ऐसा चेक लौटा देता है, और काट-छाँट मान्य नहीं है। नया चेक लें।")
-            figures != wordsValue ->
-                out += Finding("WORDS_FIGURES_MAYBE_MISMATCH", Field.WORDS, Severity.WARNING,
-                    "Words look like ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Please re-check both.",
-                    "शब्दों में शायद ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। दोनों दोबारा जाँचें।")
-            else ->
-                out += Finding("AMOUNT_MATCH", Field.WORDS, Severity.PASS,
-                    "Amount in words and figures match: ₹${fmt(figures)}.",
-                    "शब्दों और अंकों में रकम एक जैसी है: ₹${fmt(figures)}।")
-        }
-
-        if (figures != null && reading.figuresText != null && !hasTerminator(reading.figuresText)) {
-            out += Finding("FIGURES_NO_TERMINATOR", Field.FIGURES, Severity.TIP,
-                "Tip: end the figures with \"/-\" so no one can add digits.",
-                "सुझाव: अंकों के बाद \"/-\" लगाएँ ताकि कोई अंक न जोड़ सके।")
-        }
-
-        expected?.amount?.let { want ->
-            val got = figures ?: wordsValue
-            if (got != null && got != want) {
-                out += Finding("EXPECTED_AMOUNT_MISMATCH", Field.FIGURES, Severity.ERROR,
-                    "You said ₹${fmt(want)}, but the cheque says ₹${fmt(got)}.",
-                    "आपने ₹${fmt(want)} बताया था, लेकिन चेक पर ₹${fmt(got)} लिखा है।")
-            }
-        }
+        val (figures, wordsValue) = amountFindings(reading, expected, out)
 
         // ---- Date -----------------------------------------------------------------------
         var date: LocalDate? = null
@@ -128,7 +79,70 @@ object ChequeRules {
             }
         }
 
-        // ---- Signature (presence only; Pakka never claims to verify a signature) --------
+        signatureFindings(reading, out)
+
+        return Verdict(out.sortedBy { it.severity.ordinal }, figures, wordsValue, date)
+    }
+
+    /** Words vs figures, and against what the user said. Shared by cheques and slips. */
+    internal fun amountFindings(reading: ChequeReading, expected: Expected?, out: MutableList<Finding>, kind: DocKind = DocKind.CHEQUE): Pair<Long?, Long?> {
+        val figures = parseFigures(reading.figuresText)
+        val words = WordsFusion.fuse(reading.wordsText, reading.wordsSecondText)
+        val wordsValue = words.value
+
+        when {
+            figures == null && wordsValue == null && reading.figuresText.isNullOrBlank() && reading.wordsText.isNullOrBlank() ->
+                out += Finding("AMOUNT_MISSING", Field.FIGURES, Severity.ERROR,
+                    "The amount is not filled in.",
+                    "रकम नहीं भरी गई है।")
+            figures == null ->
+                out += Finding("FIGURES_UNREADABLE", Field.FIGURES, Severity.WARNING,
+                    "Couldn't read the amount in figures. Write the digits clearly inside the ₹ box.",
+                    "अंकों में लिखी रकम पढ़ी नहीं जा सकी। ₹ वाले बॉक्स में अंक साफ़ लिखें।")
+            wordsValue == null ->
+                out += Finding("WORDS_UNREADABLE", Field.WORDS, Severity.WARNING,
+                    "Couldn't read the amount in words. Please check it says ${IndianAmountWords.spell(figures)}.",
+                    "शब्दों में लिखी रकम पढ़ी नहीं जा सकी। जाँच लें कि उसमें ${IndianAmountWords.spell(figures)} लिखा है।")
+            words.agreement == WordsFusion.Agreement.DISAGREE ->
+                out += Finding("WORDS_READERS_DISAGREE", Field.WORDS, Severity.WARNING,
+                    "The two on-device readers disagree on the amount in words (₹${fmt(words.primaryValue!!)} vs ₹${fmt(words.secondValue!!)}); figures say ₹${fmt(figures)}. Please re-check the words line.",
+                    "शब्दों में लिखी रकम दो तरह से पढ़ी गई (₹${fmt(words.primaryValue!!)} या ₹${fmt(words.secondValue!!)}); अंकों में ₹${fmt(figures)} है। शब्दों वाली लाइन दोबारा जाँचें।")
+            figures != wordsValue && words.confident ->
+                out += Finding("WORDS_FIGURES_MISMATCH", Field.WORDS, Severity.ERROR,
+                    if (kind.isSlip) "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. The bank will refuse this slip: fill a fresh one."
+                    else "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Banks return such cheques, and corrections aren't allowed: use a fresh leaf.",
+                    if (kind.isSlip) "शब्दों में ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। बैंक यह पर्ची नहीं लेगा: नई पर्ची भरें।"
+                    else "शब्दों में ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। बैंक ऐसा चेक लौटा देता है, और काट-छाँट मान्य नहीं है। नया चेक लें।")
+            figures != wordsValue ->
+                out += Finding("WORDS_FIGURES_MAYBE_MISMATCH", Field.WORDS, Severity.WARNING,
+                    "Words look like ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Please re-check both.",
+                    "शब्दों में शायद ₹${fmt(wordsValue)} और अंकों में ₹${fmt(figures)} लिखा है। दोनों दोबारा जाँचें।")
+            else ->
+                out += Finding("AMOUNT_MATCH", Field.WORDS, Severity.PASS,
+                    "Amount in words and figures match: ₹${fmt(figures)}.",
+                    "शब्दों और अंकों में रकम एक जैसी है: ₹${fmt(figures)}।")
+        }
+
+        if (figures != null && reading.figuresText != null && !hasTerminator(reading.figuresText)) {
+            out += Finding("FIGURES_NO_TERMINATOR", Field.FIGURES, Severity.TIP,
+                "Tip: end the figures with \"/-\" so no one can add digits.",
+                "सुझाव: अंकों के बाद \"/-\" लगाएँ ताकि कोई अंक न जोड़ सके।")
+        }
+
+        expected?.amount?.let { want ->
+            val got = figures ?: wordsValue
+            if (got != null && got != want) {
+                out += Finding("EXPECTED_AMOUNT_MISMATCH", Field.FIGURES, Severity.ERROR,
+                    "You said ₹${fmt(want)}, but the ${kind.en.lowercase()} says ₹${fmt(got)}.",
+                    "आपने ₹${fmt(want)} बताया था, लेकिन ${kind.hi} पर ₹${fmt(got)} लिखा है।")
+            }
+        }
+
+        return figures to wordsValue
+    }
+
+    /** Presence only; Pakka never claims to verify a signature. */
+    internal fun signatureFindings(reading: ChequeReading, out: MutableList<Finding>) {
         reading.signatureInk?.let { ink ->
             out += if (ink < SIGNATURE_INK_THRESHOLD) {
                 Finding("SIGNATURE_MISSING", Field.SIGNATURE, Severity.ERROR,
@@ -141,7 +155,6 @@ object ChequeRules {
             }
         }
 
-        return Verdict(out.sortedBy { it.severity.ordinal }, figures, wordsValue, date)
     }
 
     /** "47,850/-", "Rs. 47850.00", "₹ 47 850" -> 47850. Paise are ignored for comparison. */

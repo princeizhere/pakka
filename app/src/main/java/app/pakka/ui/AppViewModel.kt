@@ -13,7 +13,13 @@ import app.pakka.agent.Tracer
 import app.pakka.core.amount.HindiNumberParser
 import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.cheque.Expected
+import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
+import app.pakka.core.slip.AccountCheck
+import app.pakka.core.slip.Profile
+import app.pakka.profile.ProfileVault
+import app.pakka.profile.Unlock
+import androidx.fragment.app.FragmentActivity
 import app.pakka.eval.EvalRunner
 import app.pakka.llm.ModelStore
 import app.pakka.llm.VlmReader
@@ -26,13 +32,16 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL }
+enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL, SLIPS, PROFILE }
 enum class GuideStep { AMOUNT, PAYEE, REVIEW }
 
 data class GuideState(
     val step: GuideStep = GuideStep.AMOUNT,
     val amount: Long? = null,
     val payee: String = "",
+    /** Slips: the account holder and account number to write. */
+    val name: String = "",
+    val account: String = "",
     val date: LocalDate = LocalDate.now(),
     val listening: Boolean = false,
     val level: Float = 0f,
@@ -64,6 +73,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var screen by mutableStateOf(Screen.HOME)
         private set
+    /** What's being filled or checked right now. */
+    var docKind by mutableStateOf(DocKind.CHEQUE)
+        private set
+
+    // ---------------------------------------------------------------- profile (encrypted)
+    private val vault = ProfileVault(app)
+    /** Decrypted only after unlock; kept in memory for this session only. */
+    var profile by mutableStateOf<Profile?>(null)
+        private set
+    var profileMessage by mutableStateOf<String?>(null)
+        private set
+    val hasSavedProfile get() = vault.exists()
+    val canSecureProfile get() = vault.deviceSecure()
+
+    /** Unlock with fingerprint / face / screen lock, then decrypt. */
+    fun unlockProfile(activity: FragmentActivity, then: () -> Unit = {}) {
+        val tryLoad = {
+            runCatching { vault.load() }
+                .onSuccess { profile = it; profileMessage = null; then() }
+                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) "Unlock didn't complete." else "Couldn't open your details." }
+        }
+        // Inside the key's 60-second window no prompt is needed.
+        val quick = runCatching { vault.load() }
+        if (quick.isSuccess) { profile = quick.getOrNull(); then(); return }
+        Unlock.prompt(activity, onOk = { tryLoad() }, onFail = { profileMessage = it })
+    }
+
+    fun saveProfile(activity: FragmentActivity, name: String, account: String) {
+        val p = Profile(name.trim(), AccountCheck.digits(account))
+        val trySave = {
+            runCatching { vault.save(p) }
+                .onSuccess { profile = p; profileMessage = "Saved, encrypted on this phone." }
+                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) "Unlock didn't complete." else "Couldn't save: ${it.message}" }
+        }
+        if (runCatching { vault.save(p) }.isSuccess) { profile = p; profileMessage = "Saved, encrypted on this phone."; return }
+        Unlock.prompt(activity, onOk = { trySave() }, onFail = { profileMessage = it })
+    }
+
+    fun deleteProfile() { vault.delete(); profile = null; profileMessage = "Deleted from this phone." }
+
+    fun useProfileInGuide() {
+        profile?.let { guide = guide.copy(name = it.name, account = it.account) }
+    }
     var guide by mutableStateOf(GuideState())
         private set
 
@@ -79,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- navigation
 
     fun open(s: Screen) { screen = s }
+    fun setKind(k: DocKind) { docKind = k }
 
     /** Returns false when the system should handle back (we're home). */
     fun back(): Boolean {
@@ -86,13 +139,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = when (screen) {
             Screen.HOME -> return false
             Screen.GUIDE_ASK -> when (guide.step) {
-                GuideStep.AMOUNT -> Screen.HOME
+                GuideStep.AMOUNT -> if (docKind.isSlip) Screen.SLIPS else Screen.HOME
                 GuideStep.PAYEE -> { guide = guide.copy(step = GuideStep.AMOUNT, candidate = guide.amount); Screen.GUIDE_ASK }
                 GuideStep.REVIEW -> { guide = guide.copy(step = GuideStep.PAYEE); Screen.GUIDE_ASK }
             }
             Screen.GUIDE_WRITE -> Screen.GUIDE_ASK
-            Screen.CAMERA_CHECK, Screen.CHECKING, Screen.EVAL -> Screen.HOME
-            Screen.RESULT -> if (checkingAgainstGuide) Screen.GUIDE_WRITE else Screen.HOME
+            Screen.CAMERA_CHECK, Screen.CHECKING -> if (docKind.isSlip) Screen.SLIPS else Screen.HOME
+            Screen.EVAL, Screen.SLIPS -> Screen.HOME
+            Screen.PROFILE -> Screen.SLIPS
+            Screen.RESULT -> when {
+                checkingAgainstGuide -> Screen.GUIDE_WRITE
+                docKind.isSlip -> Screen.SLIPS
+                else -> Screen.HOME
+            }
         }
         return true
     }
@@ -101,12 +160,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- guide: ask
 
-    fun startGuide() {
-        guide = GuideState()
+    fun startGuide(kind: DocKind = DocKind.CHEQUE) {
+        docKind = kind
+        guide = GuideState(name = profile?.name.orEmpty(), account = profile?.account.orEmpty())
         screen = Screen.GUIDE_ASK
         if (indic.isInstalled()) viewModelScope.launch { indic.warmUp() }
-        speaker.say("कितने रुपये का चेक भरना है?", "How much is the cheque for?")
+        when (kind) {
+            DocKind.CHEQUE -> speaker.say("कितने रुपये का चेक भरना है?", "How much is the cheque for?")
+            DocKind.DEPOSIT_SLIP -> speaker.say("कितने रुपये जमा करने हैं?", "How much cash are you depositing?")
+            DocKind.WITHDRAWAL_SLIP -> speaker.say("कितने रुपये निकालने हैं?", "How much are you withdrawing?")
+        }
     }
+
+    /** Check a filled document of [kind] with the in-app camera. */
+    fun openCameraCheck(kind: DocKind) { docKind = kind; screen = Screen.CAMERA_CHECK }
 
     fun listen() {
         if (guide.listening) { voice.stop(); guide = guide.copy(listening = false); return }
@@ -154,7 +221,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = guide.candidate ?: return
         voice.stop()
         guide = guide.copy(amount = c, step = GuideStep.PAYEE, heard = "", partial = "", listening = false)
-        speaker.say("चेक किसके नाम पर है?", "Who is the cheque for?")
+        if (docKind.isSlip) speaker.say("अपना नाम और खाता संख्या जाँच लें।", "Check your name and account number.")
+        else speaker.say("चेक किसके नाम पर है?", "Who is the cheque for?")
+    }
+
+    fun setName(text: String) { guide = guide.copy(name = text) }
+    fun setAccount(text: String) { guide = guide.copy(account = text.filter { it.isDigit() }.take(18)) }
+
+    fun confirmDetails() {
+        if (guide.name.isBlank() || guide.account.length < 6) return
+        guide = guide.copy(step = GuideStep.REVIEW)
+        speaker.say("ठीक है। अब कैमरा पर्ची पर रखें, मैं बताऊँगा कहाँ क्या लिखना है।", "Now point the camera at the slip and I'll show you what to write where.")
     }
 
     fun setPayee(text: String) { guide = guide.copy(payee = text) }
@@ -175,6 +252,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val dateText = g.date.format(DateTimeFormatter.ofPattern("dd MM yyyy"))
         val words = "${IndianAmountWords.spell(amount)} Only"
         val figures = IndianAmountWords.forFiguresBox(amount)
+        if (docKind.isSlip) return listOf(
+            WriteItem(Field.DATE, dateText,
+                "ऊपर दाईं ओर आज की तारीख लिखें: $dateText", "Top right, write today's date: $dateText"),
+            WriteItem(Field.NAME, g.name,
+                "नाम वाली लाइन पर लिखें: ${g.name}", "On the name line, write ${g.name}"),
+            WriteItem(Field.ACCOUNT, g.account.chunked(4).joinToString(" "),
+                "खाता संख्या के बॉक्स में हर बॉक्स में एक अंक लिखें।", "In the account boxes, one digit per box: ${g.account.chunked(4).joinToString(" ")}"),
+            WriteItem(Field.FIGURES, figures,
+                "₹ वाले बॉक्स में लिखें ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।", "In the rupee box, write $figures"),
+            WriteItem(Field.WORDS, words,
+                "Rupees वाली लाइन पर अंग्रेज़ी में लिखें: $words", "On the Rupees line, write $words"),
+            WriteItem(Field.SIGNATURE, "Sign here",
+                "नीचे दाईं ओर हस्ताक्षर करें।", "Sign at the bottom right."),
+        )
         return listOf(
             WriteItem(Field.DATE, dateText,
                 "ऊपर दाईं ओर तारीख के डिब्बों में लिखें: $dateText",
@@ -211,11 +302,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         speaker.say(item.hi, item.en)
     }
 
-    private fun expected() = guide.amount?.let { Expected(it, guide.payee.ifBlank { null }, guide.date) }
+    private fun expected() = guide.amount?.let { Expected(it, if (docKind.isSlip) null else guide.payee.ifBlank { null }, guide.date) }
 
     // ---------------------------------------------------------------- check
 
-    fun check(source: ImageSource, fromGuide: Boolean) {
+    fun check(source: ImageSource, fromGuide: Boolean, kind: DocKind? = null) {
+        if (kind != null) docKind = kind
         checkingAgainstGuide = fromGuide
         val t = Tracer()
         tracer = t
@@ -225,7 +317,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.CHECKING
         viewModelScope.launch {
             try {
-                val r = agent.run(source, if (fromGuide) expected() else null, t)
+                // In Fill mode the slip is checked against the details being written, even if not saved.
+                val against = if (docKind.isSlip && fromGuide && profile == null && guide.account.isNotBlank())
+                    Profile(guide.name, guide.account) else profile
+                val r = agent.run(source, if (fromGuide) expected() else null, t, kind = docKind, profile = if (docKind.isSlip) against else null)
                 result = r
                 screen = Screen.RESULT
                 speaker.say(r.summaryHi, r.summaryEn)

@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.pakka.core.cheque.ChequeLayout
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
@@ -94,11 +93,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** The cheque-shaped frame inside the preview, in view pixels. */
-private fun frameFor(view: IntSize): Rect {
+private fun frameFor(view: IntSize, aspect: Float): Rect {
     val w = view.width.toFloat()
     val h = view.height.toFloat()
-    val fw = min(w * 0.92f, h * 0.8f * ChequeLayout.ASPECT)
-    val fh = fw / ChequeLayout.ASPECT
+    val fw = min(w * 0.92f, h * 0.8f * aspect)
+    val fh = fw / aspect
     val left = (w - fw) / 2
     val top = (h - fh) / 2
     return Rect(left, top, left + fw, top + fh)
@@ -113,6 +112,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
 
+    val kind = vm.docKind
     val items = if (guideMode) vm.writeItems() else emptyList()
     val active = vm.guide.activeField
 
@@ -131,7 +131,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewSize = it }) {
             if (granted) {
                 CameraPreview(tracker, onReady = { c, cam -> capture = c; camera = cam })
-                GuideOverlay(viewSize, items.map { it.field to it.text }, if (guideMode) active else -1, track)
+                GuideOverlay(viewSize, kind, items.map { it.field to it.text }, if (guideMode) active else -1, track)
                 TrackChip(track, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
             } else {
                 Text(
@@ -145,7 +145,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
             ) {
                 IconButton(onClick = { vm.back() }) { Icon(PkIcons.Back, "Back", tint = Color.White) }
                 Text(
-                    if (guideMode) "Fit the cheque in the frame" else "Fit the filled cheque in the frame",
+                    if (guideMode) "Fit the ${kind.en.lowercase()} in the frame" else "Fit the filled ${kind.en.lowercase()} in the frame",
                     color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(
@@ -191,7 +191,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                         onClick = {
                             val c = capture ?: return@Button
                             busy = true
-                            takeFramed(c, context, viewSize, tracker.lastQuad,
+                            takeFramed(c, context, viewSize, kind.aspect, tracker.lastQuad,
                                 onBitmap = { bmp -> busy = false; vm.check(ImageSource.FromBitmap(bmp), fromGuide = guideMode) },
                                 onError = { busy = false; error = it })
                         },
@@ -254,6 +254,7 @@ private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera)
 @Composable
 private fun GuideOverlay(
     view: IntSize,
+    kind: app.pakka.core.cheque.DocKind,
     items: List<Pair<app.pakka.core.cheque.Field, String>>,
     active: Int,
     track: PaperTracker.Track?,
@@ -264,17 +265,17 @@ private fun GuideOverlay(
     if (view == IntSize.Zero) return
     val quad = track?.quad
     if (quad != null) {
-        PaperOverlay(view, quad, track.frameAspect, items, active, glow, measurer)
+        PaperOverlay(view, kind, quad, track.frameAspect, items, active, glow, measurer)
         return
     }
     Canvas(Modifier.fillMaxSize()) {
-        val f = frameFor(view)
+        val f = frameFor(view, kind.aspect)
         val hole = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(f, CornerRadius(24f))) }
         clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.55f)) }
         drawRoundRect(Color.White, Offset(f.left, f.top), f.size, CornerRadius(24f), style = Stroke(4f))
 
         items.forEachIndexed { i, (field, text) ->
-            val r = ChequeLayout.regions.getValue(field)
+            val r = kind.regions.getValue(field)
             val tl = Offset(f.left + r.left * f.width, f.top + r.top * f.height)
             val sz = Size((r.right - r.left) * f.width, (r.bottom - r.top) * f.height)
             if (i == active) {
@@ -305,6 +306,7 @@ private fun GuideOverlay(
 @Composable
 private fun PaperOverlay(
     view: IntSize,
+    kind: app.pakka.core.cheque.DocKind,
     quad: List<Pt>,
     frameAspect: Float,
     items: List<Pair<app.pakka.core.cheque.Field, String>>,
@@ -330,7 +332,7 @@ private fun PaperOverlay(
         clipPath(paper, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.45f)) }
         drawPath(paper, Pk.Green, style = Stroke(5f))
         items.forEachIndexed { i, (field, text) ->
-            val r = ChequeLayout.regions.getValue(field)
+            val r = kind.regions.getValue(field)
             val path = poly(r)
             if (i == active) {
                 drawPath(path, Pk.Blue.copy(alpha = 0.22f * glow))
@@ -373,6 +375,7 @@ private fun takeFramed(
     capture: ImageCapture,
     context: android.content.Context,
     view: IntSize,
+    aspect: Float,
     quad: List<Pt>?,
     onBitmap: (Bitmap) -> Unit,
     onError: (String) -> Unit,
@@ -385,17 +388,17 @@ private fun takeFramed(
             val upright = if (rot == 0) raw else
                 Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
             // Tracked paper: flatten it. Otherwise crop to the on-screen frame.
-            val flat = quad?.let { runCatching { PaperTracker.warp(upright, it) }.getOrNull() }
-            onBitmap(flat ?: cropToFrame(upright, view))
+            val flat = quad?.let { runCatching { PaperTracker.warp(upright, it, aspect = aspect) }.getOrNull() }
+            onBitmap(flat ?: cropToFrame(upright, view, aspect))
         }
         override fun onError(exception: ImageCaptureException) = onError(exception.message ?: "Capture failed")
     })
 }
 
 /** Map the on-screen frame back onto the captured photo (PreviewView uses FILL_CENTER). */
-private fun cropToFrame(img: Bitmap, view: IntSize): Bitmap {
+private fun cropToFrame(img: Bitmap, view: IntSize, aspect: Float): Bitmap {
     if (view.width == 0 || view.height == 0) return img
-    val f = frameFor(view)
+    val f = frameFor(view, aspect)
     val scale = max(view.width / img.width.toFloat(), view.height / img.height.toFloat())
     val offX = (view.width - img.width * scale) / 2
     val offY = (view.height - img.height * scale) / 2

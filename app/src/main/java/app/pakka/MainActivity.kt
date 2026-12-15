@@ -2,7 +2,7 @@ package app.pakka
 
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +19,9 @@ import app.pakka.ui.Screen
 import app.pakka.ui.screens.CameraScreen
 import app.pakka.ui.screens.CheckingScreen
 import app.pakka.ui.screens.EvalScreen
+import app.pakka.ui.screens.ProfileScreen
+import app.pakka.ui.screens.SlipsScreen
+import app.pakka.core.cheque.DocKind
 import app.pakka.ui.screens.GuideAskScreen
 import app.pakka.ui.screens.HomeScreen
 import app.pakka.ui.screens.ResultScreen
@@ -26,7 +29,8 @@ import app.pakka.ui.screens.rememberChequeScanner
 import app.pakka.ui.theme.PakkaTheme
 import app.pakka.vision.ImageSource
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity (a ComponentActivity) so BiometricPrompt can attach for the profile unlock. */
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -42,7 +46,7 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
     LaunchedEffect(openEval) { if (openEval) vm.open(Screen.EVAL) }
     // Decided when the image arrives: a scan started from the write-along guide is checked against intent.
     val scan = rememberChequeScanner(
-        onImage = { uri -> vm.check(ImageSource.FromUri(uri), fromGuide = vm.screen == Screen.GUIDE_WRITE) },
+        onImage = { uri -> vm.check(ImageSource.FromUri(uri), fromGuide = vm.screen == Screen.GUIDE_WRITE) },   // keeps vm.docKind
         onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
     )
 
@@ -51,11 +55,12 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
     AnimatedContent(vm.screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { s ->
         when (s) {
             Screen.HOME -> HomeScreen(
-                onGuide = vm::startGuide,
-                onScan = scan,
-                onCamera = { vm.open(Screen.CAMERA_CHECK) },
-                onSample = { vm.check(ImageSource.FromAsset(it.asset, it.label), fromGuide = false) },
+                onGuide = { vm.startGuide(DocKind.CHEQUE) },
+                onScan = { vm.setKind(DocKind.CHEQUE); scan() },
+                onCamera = { vm.openCameraCheck(DocKind.CHEQUE) },
+                onSample = { vm.check(ImageSource.FromAsset(it.asset, it.label), fromGuide = false, kind = DocKind.CHEQUE) },
                 onEval = { vm.open(Screen.EVAL) },
+                onSlips = { vm.open(Screen.SLIPS) },
             )
             Screen.GUIDE_ASK -> GuideAskScreen(vm)
             Screen.GUIDE_WRITE -> CameraScreen(vm, guideMode = true, onScanner = scan)
@@ -63,6 +68,9 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
             Screen.CHECKING -> CheckingScreen(vm)
             Screen.RESULT -> ResultScreen(vm, onRescan = scan)
             Screen.EVAL -> EvalScreen(vm)
+            Screen.SLIPS -> SlipsScreen(vm, onScan = scan,
+                onSample = { s, kind -> vm.check(ImageSource.FromAsset(s.asset, s.label), fromGuide = false, kind = kind) })
+            Screen.PROFILE -> ProfileScreen(vm)
         }
     }
 }

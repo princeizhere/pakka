@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import app.pakka.agent.Tracer
 import app.pakka.core.cheque.ChequeGeometry
 import app.pakka.core.cheque.ChequeReading
+import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.LayoutDetector
 import app.pakka.core.cheque.NRect
@@ -41,7 +42,7 @@ class ChequeReader {
 
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    suspend fun read(input: Bitmap, tracer: Tracer): Output {
+    suspend fun read(input: Bitmap, tracer: Tracer, kind: DocKind = DocKind.CHEQUE): Output {
         // A portrait photo of a landscape cheque could be rotated either way: try both, keep the
         // reading that lands more words inside cheque fields.
         val rotations = if (input.height > input.width) listOf(90f, 270f) else listOf(0f)
@@ -59,12 +60,21 @@ class ChequeReader {
                 recognizer.process(InputImage.fromBitmap(b, 0)).await()
             }
             val raw = rawWords(text, b.width, b.height)
-            val g = tracer.step("Find printed anchors$suffix", "Layout detector (Pay · Rupees · ₹ · DDMMYYYY · sign)", { gg ->
-                "${gg.anchored.size}/5 fields anchored" + (gg.bank?.let { " · $it" } ?: "")
-            }) {
-                withContext(Dispatchers.Default) { LayoutDetector.detect(raw) }
+            val g = if (kind == DocKind.CHEQUE) {
+                tracer.step("Find printed anchors$suffix", "Layout detector (Pay · Rupees · ₹ · DDMMYYYY · sign)", { gg ->
+                    "${gg.anchored.size}/5 fields anchored" + (gg.bank?.let { " · $it" } ?: "")
+                }) {
+                    withContext(Dispatchers.Default) { LayoutDetector.detect(raw) }
+                }
+            } else {
+                ChequeGeometry(kind.regions, emptySet(), null)
             }
-            val placed = tracer.step("Locate cheque fields$suffix", if (g.anchored.isEmpty()) "CTS-2010 default layout" else "Anchored layout", { ws ->
+            val layoutName = when {
+                kind.isSlip -> "Pakka slip template"
+                g.anchored.isEmpty() -> "CTS-2010 default layout"
+                else -> "Anchored layout"
+            }
+            val placed = tracer.step("Locate ${kind.en.lowercase()} fields$suffix", layoutName, { ws ->
                 "${ws.count { it.field != null }} words placed in ${ws.mapNotNull { it.field }.distinct().size} fields"
             }) {
                 withContext(Dispatchers.Default) { place(raw, g) }
@@ -85,6 +95,8 @@ class ChequeReader {
             wordsText = join(words, Field.WORDS),
             figuresText = join(words, Field.FIGURES),
             signatureInk = ink,
+            nameText = join(words, Field.NAME),
+            accountText = join(words, Field.ACCOUNT),
         )
         return Output(image, reading, words, geometry)
     }
@@ -128,10 +140,12 @@ class ChequeReader {
         val lower = t.lowercase().trim('.', ',', ':')
         return when (field) {
             Field.PAYEE -> t.takeUnless { lower in setOf("pay", "or", "bearer", "order", "or bearer") }
-            Field.WORDS -> t.takeUnless { lower in setOf("rupees", "rupee", "rs", "रुपये", "रुपए") }
+            Field.WORDS -> t.takeUnless { lower in setOf("rupees", "rupee", "rs", "रुपये", "रुपए", "(in", "words)") }
             Field.FIGURES -> t.replace("₹", "").takeUnless { it.isBlank() || lower in setOf("rs", "rs.", "₹") }
             Field.DATE -> t.filter { it.isDigit() || it in "/-." }.takeUnless { it.isEmpty() }
             Field.SIGNATURE -> null   // a signature is judged by ink, never by OCR
+            Field.NAME -> t.takeUnless { lower in setOf("name", "of", "account", "holder", "a/c", "depositor", "(in", "capitals)", "capitals") }
+            Field.ACCOUNT -> t.takeUnless { lower in setOf("a/c", "a/c.", "no", "no.", "account", "number") }
             null -> t
         }
     }

@@ -6,6 +6,7 @@ import app.pakka.core.amount.WordsFusion
 import app.pakka.core.cheque.ChequeDateParser
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.ChequeRules
+import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.Verdict
 import java.time.LocalDate
@@ -93,7 +94,7 @@ object EvalScoring {
         appendLine("| Metric | Result |")
         appendLine("|---|---|")
         appendLine("| All 5 fields correct | ${scores.count { it.allFieldsCorrect }} / $n |")
-        Field.entries.forEach { f -> appendLine("| ${f.en} correct | ${scores.count { it.fields[f] == true }} / $n |") }
+        DocKind.CHEQUE.fields.forEach { f -> appendLine("| ${f.en} correct | ${scores.count { it.fields[f] == true }} / $n |") }
         val vlm = scores.filter { it.hadSecondReader }
         if (vlm.isNotEmpty()) {
             appendLine("| Words, ML Kit only (VLM runs) | ${vlm.count { it.wordsOcrOnly }} / ${vlm.size} |")

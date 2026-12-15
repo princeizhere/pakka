@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.pakka.core.amount.IndianAmountWords
+import app.pakka.core.cheque.DocKind
+import androidx.fragment.app.FragmentActivity
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.GuideStep
 import app.pakka.ui.PkIcons
@@ -83,7 +85,7 @@ fun GuideAskScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().background(Pk.Mist).statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
         TopBar(
-            title = "Fill a cheque",
+            title = "Fill a ${vm.docKind.en.lowercase()}",
             subtitle = "Step ${g.step.ordinal + 1} of 3",
             onBack = { vm.back() },
         )
@@ -94,7 +96,7 @@ fun GuideAskScreen(vm: AppViewModel) {
             Gap(18.dp)
             when (g.step) {
                 GuideStep.AMOUNT -> AmountStep(vm, listen)
-                GuideStep.PAYEE -> PayeeStep(vm, listen)
+                GuideStep.PAYEE -> if (vm.docKind.isSlip) DetailsStep(vm) else PayeeStep(vm, listen)
                 GuideStep.REVIEW -> ReviewStep(vm)
             }
             Gap(24.dp)
@@ -127,7 +129,11 @@ private fun AmountStep(vm: AppViewModel, listen: () -> Unit) {
     var typing by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
 
-    Question("कितने रुपये का चेक है?", "How much is the cheque for? Say it the way you'd say it at home.")
+    when (vm.docKind) {
+        DocKind.CHEQUE -> Question("कितने रुपये का चेक है?", "How much is the cheque for? Say it the way you'd say it at home.")
+        DocKind.DEPOSIT_SLIP -> Question("कितने रुपये जमा करने हैं?", "How much cash are you depositing? Say it the way you'd say it at home.")
+        DocKind.WITHDRAWAL_SLIP -> Question("कितने रुपये निकालने हैं?", "How much are you withdrawing? Say it the way you'd say it at home.")
+    }
     Gap(26.dp)
     MicButton(listening = g.listening, level = g.level, onClick = listen)
     Gap(14.dp)
@@ -232,9 +238,45 @@ private fun PayeeStep(vm: AppViewModel, listen: () -> Unit) {
     ) { Text("Continue") }
 }
 
+/** Slips: whose account. Pre-filled from the encrypted profile when it's unlocked. */
+@Composable
+private fun DetailsStep(vm: AppViewModel) {
+    val g = vm.guide
+    val activity = LocalContext.current as FragmentActivity
+    Question("किसके खाते में?", "Whose account? Check the name and every digit of the account number.")
+    Gap(18.dp)
+    if (vm.hasSavedProfile && vm.profile == null) {
+        OutlinedButton(
+            onClick = { vm.unlockProfile(activity) { vm.useProfileInGuide() } },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Icon(PkIcons.Shield, null); Spacer(Modifier.width(8.dp)); Text("Use my saved details (unlock)") }
+        vm.profileMessage?.let { Text(it, color = Pk.Red, style = MaterialTheme.typography.bodyMedium) }
+        Gap(14.dp)
+    }
+    OutlinedTextField(
+        value = g.name, onValueChange = vm::setName,
+        label = { Text("Account holder's name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    Gap(12.dp)
+    OutlinedTextField(
+        value = g.account, onValueChange = vm::setAccount,
+        label = { Text("Account number") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        supportingText = { Text("${g.account.length} digits · Pakka checks each one on the slip") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Gap(20.dp)
+    Button(
+        onClick = vm::confirmDetails,
+        enabled = g.name.isNotBlank() && g.account.length >= 6,
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink),
+    ) { Text("Continue") }
+}
+
 @Composable
 private fun ReviewStep(vm: AppViewModel) {
-    Question("अब कैमरा चेक पर रखें", "Next, Pakka shows on the real cheque what to write in each box.")
+    Question("अब कैमरा ${vm.docKind.hi} पर रखें", "Next, Pakka shows on the real ${vm.docKind.en.lowercase()} what to write in each box.")
     Gap(18.dp)
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

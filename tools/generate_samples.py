@@ -135,6 +135,82 @@ def cheque(name, date, payee, words_l1, words_l2, figures, signed):
     print("wrote", OUT / name)
 
 
+# ---------------------------------------------------------------- bank slips
+# Pakka's own generic slip design (app.pakka.core.cheque.SlipLayout), aspect 2.0.
+SW, SH = 2000, 1000
+
+
+def SX(f):
+    return int(f * SW)
+
+
+def SY(f):
+    return int(f * SH)
+
+
+def slip(name, title, date, holder, account, figures, words, signed, denominations=None):
+    img = Image.new("RGB", (SW, SH), (246, 246, 240))
+    d = ImageDraw.Draw(img)
+    d.text((SX(0.03), SY(0.04)), "BHARAT SAMPLE BANK", font=font(PRINT_BOLD, 42), fill=(20, 45, 95))
+    d.text((SX(0.03), SY(0.10)), title + " · SPECIMEN, NOT A VALID FORM", font=font(PRINT_BOLD, 22), fill=(190, 40, 40))
+    # Date boxes
+    bx0, by0, bw, bh = SX(0.665), SY(0.05), int(SX(0.30) / 8), SY(0.08)
+    for i in range(8):
+        d.rectangle([bx0 + i * bw, by0, bx0 + (i + 1) * bw, by0 + bh], outline=(190, 195, 205), width=2)
+    for i, ch in enumerate("DDMMYYYY"):
+        d.text((bx0 + i * bw + bw // 2 - 6, by0 + bh + 4), ch, font=font(PRINT, 18), fill=(170, 175, 185))
+    f = font(DIGITS, 50)
+    for i, ch in enumerate(date):
+        d.text((bx0 + i * bw + bw // 2 - 12, by0 + 2), ch, font=f, fill=INK)
+    # Name
+    d.text((SX(0.03), SY(0.235)), "Name", font=font(PRINT, 28), fill=PRINTED)
+    d.line([SX(0.11), SY(0.30), SX(0.97), SY(0.30)], fill=RULE, width=2)
+    hand(d, (SX(0.13), SY(0.205)), holder, 66)
+    # Account boxes
+    d.text((SX(0.03), SY(0.385)), "A/c No.", font=font(PRINT, 28), fill=PRINTED)
+    ax0, ay0, aw, ah = SX(0.14), SY(0.36), int(SX(0.52) / 14), SY(0.10)
+    for i in range(14):
+        d.rectangle([ax0 + i * aw, ay0, ax0 + (i + 1) * aw, ay0 + ah], outline=(190, 195, 205), width=2)
+    f = font(DIGITS, 56)
+    for i, ch in enumerate(account):
+        d.text((ax0 + i * aw + aw // 2 - 13, ay0 + 4), ch, font=f, fill=INK)
+    # Figures box
+    d.rectangle([SX(0.71), SY(0.36), SX(0.97), SY(0.46)], outline=(120, 130, 150), width=3)
+    d.text((SX(0.72), SY(0.375)), "₹", font=font(PRINT_BOLD, 38), fill=PRINTED)
+    hand(d, (SX(0.76), SY(0.365)), figures, 58, jitter=False, face=DIGITS)
+    # Words
+    d.text((SX(0.03), SY(0.545)), "Rupees (in words)", font=font(PRINT, 26), fill=PRINTED)
+    d.line([SX(0.24), SY(0.61), SX(0.97), SY(0.61)], fill=RULE, width=2)
+    hand(d, (SX(0.25), SY(0.51)), words, 64)
+    # Denominations (deposit) or note (withdrawal); outside every field Pakka reads
+    if denominations:
+        y = SY(0.68)
+        d.text((SX(0.03), y), "Notes", font=font(PRINT_BOLD, 22), fill=PRINTED)
+        for k, (note, count) in enumerate(denominations):
+            yy = y + 34 + k * 34
+            d.text((SX(0.03), yy), f"{note} x", font=font(PRINT, 22), fill=PRINTED)
+            d.text((SX(0.12), yy - 6), str(count), font=font(DIGITS, 32), fill=INK)
+    else:
+        d.text((SX(0.03), SY(0.70)), "Pay to self. Please pay the above amount", font=font(PRINT, 22), fill=PRINTED)
+        d.text((SX(0.03), SY(0.74)), "from my account.", font=font(PRINT, 22), fill=PRINTED)
+    # Signature
+    d.line([SX(0.62), SY(0.87), SX(0.96), SY(0.87)], fill=RULE, width=2)
+    d.text((SX(0.70), SY(0.885)), "Please sign above", font=font(PRINT, 22), fill=PRINTED)
+    if signed:
+        rnd = random.Random(11)
+        pts = []
+        x0, y0 = SX(0.65), SY(0.79)
+        for t in range(0, 200):
+            x = x0 + t * 2.4
+            y = y0 + math.sin(t / 9.0) * 24 + math.sin(t / 3.1) * 8 - t * 0.1
+            pts.append((x, y + rnd.uniform(-1.5, 1.5)))
+        d.line(pts, fill=INK, width=5, joint="curve")
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    OUT.mkdir(parents=True, exist_ok=True)
+    img.save(OUT / name, "JPEG", quality=90)
+    print("wrote", OUT / name)
+
+
 if __name__ == "__main__":
     cheque("cheque_ok.jpg", "15122026", "Ramesh Traders",
            "Forty Seven Thousand Eight", "Hundred Fifty Only", "47,850/-", True)
@@ -142,3 +218,7 @@ if __name__ == "__main__":
            "Forty Seven Thousand Eight", "Hundred Fifty Only", "47,580/-", True)
     cheque("cheque_stale_unsigned.jpg", "10082026", "Sunita Devi",
            "Twelve Thousand Only", "", "12,000/-", False)
+    slip("deposit_ok.jpg", "CASH DEPOSIT SLIP", "15122026", "Ramesh Kumar", "30124567890",
+         "60,000/-", "Sixty Thousand Only", True, denominations=[(500, 100), (200, 50)])
+    slip("withdrawal_wrong_digit.jpg", "WITHDRAWAL SLIP", "15122026", "Ramesh Kumar", "30124657890",
+         "5,000/-", "Five Thousand Only", True)

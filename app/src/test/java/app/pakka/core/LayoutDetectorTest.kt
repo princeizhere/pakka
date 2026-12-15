@@ -1,6 +1,7 @@
 package app.pakka.core
 
 import app.pakka.core.cheque.ChequeGeometry
+import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.LayoutDetector
 import app.pakka.core.cheque.NRect
@@ -43,7 +44,7 @@ class LayoutDetectorTest {
 
     @Test fun anchorsAllFiveFieldsAndNamesBank() {
         val g = LayoutDetector.detect(shiftedLeaf)
-        assertEquals(Field.entries.toSet(), g.anchored)
+        assertEquals(DocKind.CHEQUE.fields.toSet(), g.anchored)
         assertEquals("SBI", g.bank)
     }
 

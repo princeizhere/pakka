@@ -66,6 +66,8 @@ dependencies {
     implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
     // Paper tracking for the AR guide (edges, ORB features, homography)
     implementation(libs.opencv)
+    // Fingerprint / face / screen-lock unlock for the encrypted profile
+    implementation(libs.androidx.biometric)
 
     testImplementation(libs.junit)
 }

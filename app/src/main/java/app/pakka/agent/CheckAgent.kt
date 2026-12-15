@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import app.pakka.core.amount.WordsFusion
 import app.pakka.core.cheque.ChequeReading
+import app.pakka.core.cheque.DocKind
+import app.pakka.core.slip.Profile
+import app.pakka.core.slip.SlipRules
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.NRect
 import app.pakka.llm.VlmReader
@@ -31,6 +34,7 @@ class CheckAgent(
         val bitmap: Bitmap,
         val words: List<ChequeReader.Word>,
         val geometry: app.pakka.core.cheque.ChequeGeometry,
+        val kind: DocKind,
         val reading: ChequeReading,
         val verdict: Verdict,
         val steps: List<TraceStep>,
@@ -47,13 +51,20 @@ class CheckAgent(
                 vitalsAfter.appNetworkBytes - vitalsBefore.appNetworkBytes else null
     }
 
-    suspend fun run(source: ImageSource, expected: Expected?, tracer: Tracer, today: LocalDate = LocalDate.now()): Result {
+    suspend fun run(
+        source: ImageSource,
+        expected: Expected?,
+        tracer: Tracer,
+        today: LocalDate = LocalDate.now(),
+        kind: DocKind = DocKind.CHEQUE,
+        profile: Profile? = null,
+    ): Result {
         val before = Vitals.read(context)
 
-        val image = tracer.step("Capture cheque image", sourceTool(source), { "${it.width}×${it.height}px" }) {
+        val image = tracer.step("Capture ${kind.en.lowercase()} image", sourceTool(source), { "${it.width}×${it.height}px" }) {
             source.load(context)
         }
-        val read = reader.read(image, tracer)
+        val read = reader.read(image, tracer, kind)
         val reading = secondRead(read, tracer)
 
         tracer.step("Parse amount in words", "Fuzzy Indian-numbering parser", { f ->
@@ -68,18 +79,25 @@ class CheckAgent(
             }
         }) { WordsFusion.fuse(reading.wordsText, reading.wordsSecondText) }
 
-        val verdict = tracer.step("Apply bank rules", "RBI/CTS rule engine (deterministic)", { v ->
-            "${v.errors.size} errors · ${v.warnings.size} warnings"
-        }) { ChequeRules.evaluate(reading, today, expected) }
+        val verdict = tracer.step(
+            "Apply bank rules",
+            if (kind.isSlip) "Slip rule engine (deterministic)" + (if (profile != null) " · vs your saved account" else "")
+            else "RBI/CTS rule engine (deterministic)",
+            { v -> "${v.errors.size} errors · ${v.warnings.size} warnings" },
+        ) {
+            if (kind.isSlip) SlipRules.evaluate(reading, kind, today, profile, expected)
+            else ChequeRules.evaluate(reading, today, expected)
+        }
 
         val (hi, en) = tracer.step("Explain in Hindi", "Rule templates → Android TTS", { "${it.first.length} chars" }) {
-            summarise(verdict)
+            summarise(verdict, kind)
         }
 
         return Result(
             bitmap = read.bitmap,
             words = read.words,
             geometry = read.geometry,
+            kind = kind,
             reading = reading,
             verdict = verdict,
             steps = tracer.steps.value,
@@ -139,12 +157,12 @@ class CheckAgent(
         is ImageSource.FromFile -> "Evaluation image (sideloaded)"
     }
 
-    private fun summarise(v: Verdict): Pair<String, String> {
+    private fun summarise(v: Verdict, kind: DocKind): Pair<String, String> {
         val errors = v.errors
         val warnings = v.warnings
         return when {
             errors.isEmpty() && warnings.isEmpty() ->
-                "चेक पक्का है। जमा करने के लिए तैयार है।" to "The cheque is pakka. Ready to deposit."
+                "${kind.hi} पक्का है। बैंक में देने के लिए तैयार है।" to "The ${kind.en.lowercase()} is pakka. Ready for the bank."
             errors.isNotEmpty() -> {
                 val first = errors.first()
                 val n = errors.size

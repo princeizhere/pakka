@@ -52,6 +52,7 @@ fun HomeScreen(
     onCamera: () -> Unit,
     onSample: (Sample) -> Unit,
     onEval: () -> Unit = {},
+    onSlips: () -> Unit = {},
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -101,6 +102,14 @@ fun HomeScreen(
             secondaryLabel = "Use in-app camera instead",
             onSecondary = onCamera,
         )
+        Gap(12.dp)
+        ActionCard(
+            dark = false,
+            icon = PkIcons.Edit,
+            title = "पर्ची · Deposit & withdrawal slips",
+            body = "Fill bank slips by voice, and check the account number against your details, kept encrypted on this phone.",
+            onClick = onSlips,
+        )
 
         Gap(24.dp)
         Text("Try a sample cheque", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
@@ -137,6 +146,7 @@ fun HomeScreen(
             "Payee filled in, so no one else can write a name",
             "Signature present (presence only, never authenticity)",
             "In Fill mode: the paper matches what you said",
+            "Slips: every account digit, the amount, today's date, PAN above ₹50,000 cash",
         ).forEach {
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
                 Icon(PkIcons.Check, null, tint = Pk.Green, modifier = Modifier.size(18.dp))
