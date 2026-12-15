@@ -1,7 +1,7 @@
 # Pakka — catch the mistake on paper before the bank does
 
 **Paper pe galti, bank se pehle pakdo.**
-An Android app that helps people **fill** cheques correctly and **checks** them before they reach the bank. All processing runs on the phone, works offline, and nothing leaves the device.
+An Android app that helps people **fill** cheques and bank slips correctly and **checks** them before they reach the bank. All processing runs on the phone, works offline, and nothing leaves the device.
 
 > iQOO Builders Cup 2026 · India Edition · Track: **FinTech & Commerce** · Team **Winner#1**
 
@@ -20,9 +20,12 @@ Translation apps don't check paper. Voice form-fillers fill *digital* forms. **N
 
 | Mode | Flow |
 |---|---|
-| **Fill (चेक भरें)** | Say the amount in Hindi (*"saintalis hazaar aath sau pachaas"*). Pakka parses it, confirms it aloud, and asks for the payee. Point the camera at the cheque: each field lights up **inside the cheque frame** with exactly what to write. Then capture it, and Pakka checks the paper against what you said. |
-| **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera frame, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained in Hindi and English and spoken aloud. |
-| **Agent trace** | Every step shows its engine and wall-clock time, plus battery temperature, thermal status and the **bytes the app used on the network** during the check, measured with `TrafficStats` rather than claimed. |
+| **Fill (चेक भरें)** | Say the amount in Hindi (*"saintalis hazaar aath sau pachaas"*). Pakka parses it, reads it back ("₹47,850, ठीक है?") and asks for the payee. Point the camera at the cheque: Pakka finds the paper and draws each field **on the paper itself**, tilting and moving with it, with exactly what to write. Capture it, and Pakka checks the paper against what you said. |
+| **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained in Hindi and English and spoken aloud. |
+| **Slips (पर्ची)** | Cash deposit and withdrawal slips: Fill by voice, then check **every digit of the account number** against your details (kept encrypted, unlocked by fingerprint or screen lock), the amount, today's date, and the PAN rule for cash deposits above ₹50,000. |
+| **Assisted mode** | For BC agents and CSC operators: a customer queue, a large customer-facing view, and a **hash-chained audit log** of every check (no images, no account numbers). |
+| **Agent trace** | Every step shows its engine and wall-clock time, plus model tokens and speed, battery temperature, thermal status and the **bytes the app used on the network** during the check, measured with `TrafficStats`. |
+| **On-device AI lab** | Runs the same task on GPU, CPU and NPU and records latency, tokens/s, battery and temperature. Also runs the accuracy evaluation over a labelled test set. |
 
 ## Architecture
 
@@ -34,18 +37,21 @@ flowchart LR
       SPK[Speaker]
     end
     subgraph Perception["Perception (on-device)"]
+      TRK[Paper tracker · OpenCV<br/>edges + ORB homography]
       OCR[ML Kit Text Recognition v2]
-      MAP[CTS-2010 field map<br/>word-level placement]
+      LAY[Layout detector<br/>printed anchors]
+      VLM[Second reader · Gemma 4 E2B<br/>LiteRT-LM GPU/CPU · or NPU via GenieX]
       INK[Signature ink density]
-      ASR[Android on-device speech recogniser]
+      ASR[IndicConformer Hindi · sherpa-onnx<br/>fallback: Android recogniser]
     end
     subgraph Agent["Agent (deterministic, traced)"]
       HP[Hindi number parser<br/>साढ़े · डेढ़ · ढाई · सवा · पौने]
-      EP[Fuzzy English amount parser]
-      RULES[RBI / CTS rule engine]
+      FUS[Words fusion<br/>OCR + model, same parser]
+      RULES[Cheque / slip rule engine]
       EXPL[Hindi + English explanations]
     end
-    CAM --> OCR --> MAP --> EP --> RULES
+    CAM --> TRK --> OCR --> LAY --> FUS --> RULES
+    LAY --> VLM --> FUS
     CAM --> INK --> RULES
     MIC --> ASR --> HP --> RULES
     RULES --> EXPL --> SPK
@@ -53,48 +59,83 @@ flowchart LR
 
 **Design principles**
 
-1. **The LLM never writes the amount.** Amount-to-words (Indian numbering) is deterministic, tested code. One wrong word voids a cheque.
-2. **Verdicts come from rules, not from a model.** Each finding maps to a documented RBI/CTS reason, so it can't be hallucinated.
-3. **Honest uncertainty.** If the handwriting reading needed fuzzy corrections, a mismatch is reported as *"please re-check"* (warning), not as a confident error.
-4. **Privacy by construction.** The app ships **without the INTERNET permission** (stripped from libraries in the manifest), so Android itself guarantees cheque data can't leave the app. `allowBackup=false`; cloud backup and device transfer are excluded. The trace also shows the app's measured network bytes. The document scanner and speech recogniser are Google system components running in their own processes; the trace labels which engine ran.
+1. **The model never writes the amount.** Amount-to-words (Indian numbering) is deterministic, tested code. One wrong word voids a cheque.
+2. **Verdicts come from rules, not from a model.** Each finding maps to a documented RBI/CTS or bank reason. The vision-language model only gives a *blind* second transcription of the words line: it never sees the figures or the amount you said, and its text goes through the same parser as the OCR text.
+3. **Honest uncertainty.** If a reading needed fuzzy corrections, or the two readers disagree, Pakka says *"please re-check"* (warning), never a confident error. The same applies to an account number that is one digit off.
+4. **Privacy by construction.** The app ships **without the INTERNET permission**: it is stripped from every library in the manifest, so Android itself guarantees cheque data can't leave the app. Models are sideloaded, never downloaded. `allowBackup=false`. The profile is AES-256-GCM encrypted with a Keystore key that needs a fingerprint or screen lock. The final permissions are camera, microphone and biometric.
 5. **Signature: presence only.** Pakka never claims to verify a signature.
+6. **Light on the phone.** No model runs on the camera path. Tracking runs at most ~12 fps on a 480-px frame, drops to 320 px when thermal headroom is low, and shows its own fps, frame time and CPU share.
 
-## Status: what's real today vs roadmap
+## Status: built vs verified
 
-| Capability | v0.1 (this build) | Roadmap (Dec 16–20 and final) |
+Everything below is implemented, builds, and has its logic unit-tested on the host (63 tests). **Nothing has been run on a physical phone yet**; device numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+
+| Capability | Built | Needs on a device |
 |---|---|---|
-| Hindi/Hinglish/digit amount parsing incl. fractional idioms | ✅ tested | — |
-| Indian-numbering amount-to-words | ✅ tested | — |
-| Rule engine (words↔figures, 3-month validity, post-dated, payee, signature, intent check) | ✅ tested | Bank-specific rules, alteration detection |
-| OCR of cheque fields | ✅ ML Kit Text Recognition v2 (bundled, on-device) | Gemma 4 E2B via LiteRT-LM to *verify* handwritten words against expected text |
-| Speech | ✅ Android on-device recogniser where available, with an honest label in the trace | AI4Bharat IndicConformer via sherpa-onnx (guaranteed offline Hindi) |
-| Camera guidance | ✅ frame-aligned field overlay + framed capture, torch control | Live homography tracking (OpenCV) so boxes stick to the paper |
-| Instruments | ✅ CTS-2010 cheque | Pay-in and withdrawal slips |
-| NPU | — | Qualcomm GenieX backend benchmarked against GPU on iQOO 16 |
+| Hindi/Hinglish/digit amount parsing, amount-to-words, rule engines (cheque and slip) | ✅ unit-tested | — |
+| Layout detection from printed anchors (Pay, Rupees, ₹, DDMMYYYY, sign) with CTS fallback | ✅ unit-tested on synthetic OCR boxes | 9/10 real cheques mapped correctly |
+| OCR (ML Kit, bundled) | ✅ | accuracy on real handwriting |
+| Second reader: Gemma 4 E2B on GPU/CPU (LiteRT-LM 0.20.1), fusion with OCR | ✅ fusion unit-tested | +10 pp on 50 cheques; median < 3 s; no throttling |
+| Offline Hindi speech: IndicConformer via sherpa-onnx 2.0.4, endpointer, read-back | ✅ endpointer unit-tested | ≥ 95% on 50 spoken amounts, airplane mode |
+| AR paper tracking (OpenCV 5.1: edges + ORB/RANSAC, smoothing), perspective-corrected capture | ✅ geometry unit-tested | drift < 5 mm, CPU < 40% |
+| Deposit and withdrawal slips, encrypted profile, biometric unlock | ✅ rules unit-tested | Keystore and BiometricPrompt on a real phone |
+| NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
+| Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
+
+Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
 
 ## Build and run
 
 Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically by AGP).
 
 ```bash
-./gradlew :app:testDebugUnitTest      # 22 unit tests: parsers, amount words, rule engine
-./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testStandardDebugUnitTest      # 63 unit tests
+./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
+./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)
+adb install -r app/build/outputs/apk/standard/release/app-standard-release.apk
 ```
 
-Try it without a cheque: **Home → Try a sample cheque** runs bundled *specimen* cheques (fictitious bank, watermarked "SPECIMEN · NOT A VALID INSTRUMENT") through the same pipeline. Regenerate them with `python3 -I tools/generate_samples.py` (fonts: Caveat and Kalam, SIL OFL, downloaded to `tools/fonts/`).
+Models are optional and sideloaded: see [docs/MODELS.md](docs/MODELS.md) (Gemma 4 E2B, NPU bundle) and
+[docs/SPEECH.md](docs/SPEECH.md) (IndicConformer Hindi). Without them Pakka runs on ML Kit OCR and the
+phone's speech recogniser, and the trace says so.
+
+Try it without paper: **Home → Try a sample cheque**, or **Slips → Try a sample slip**. These are
+*specimens* (fictitious bank, watermarked "SPECIMEN"). Regenerate them with
+`python3 -I tools/generate_samples.py` (fonts: Caveat and Kalam, SIL OFL, downloaded to `tools/fonts/`).
+
+Measure accuracy and speed on a phone: **Home → On-device AI lab** (or long-press the logo). See
+[docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Project layout
 
 ```
 app/src/main/java/app/pakka/
-├── core/amount/     IndianAmountWords · HindiNumberParser · EnglishAmountParser · Fuzzy
-├── core/cheque/     ChequeLayout (CTS-2010 zones) · ChequeRules · ChequeDateParser · models
-├── vision/          ChequeReader (ML Kit OCR → fields, ink analysis) · ImageSource
-├── voice/           VoiceInput (on-device-first ASR) · Speaker (Hindi TTS)
-├── agent/           CheckAgent (perceive → read → parse → rules → explain) · Tracer · Vitals
-└── ui/              Compose screens: Home · Fill (voice) · Camera guide · Checking · Result
+├── core/amount/     IndianAmountWords · HindiNumberParser · EnglishAmountParser · WordsFusion · Fuzzy
+├── core/cheque/     ChequeModel (DocKind, layouts) · LayoutDetector · ChequeRules · ChequeDateParser
+├── core/slip/       SlipRules · AccountCheck
+├── core/geometry/   Homography · Quads · QuadSmoother
+├── core/voice/      Endpointer
+├── core/audit/      AuditChain (hash-chained log)
+├── vision/          ChequeReader · PaperTracker (OpenCV) · ImageSource
+├── llm/             SecondReader · VlmReader (LiteRT-LM) · ModelStore
+├── voice/           IndicAsr (sherpa-onnx) · VoiceInput · Speaker
+├── profile/         ProfileVault (Keystore AES-GCM) · Unlock (BiometricPrompt)
+├── agent/           CheckAgent · Tracer · Vitals
+├── eval/            EvalRunner · EvalScoring · Benchmark
+└── ui/              Compose screens
+app/src/snapdragon/  GenieX NPU backend      app/src/standard/  stub (no NPU runtime)
 ```
+
+## Open-source models and libraries
+
+| Component | Licence |
+|---|---|
+| Gemma 4 E2B (litert-community) | Apache-2.0 |
+| AI4Bharat IndicConformer Hindi | MIT |
+| LiteRT-LM, ML Kit | Apache-2.0 / Google APIs ToS |
+| sherpa-onnx | Apache-2.0 |
+| OpenCV | Apache-2.0 |
+| Qualcomm GenieX SDK | see its licence |
 
 ## Team
 

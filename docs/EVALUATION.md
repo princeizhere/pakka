@@ -53,10 +53,13 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 | P1: amount-in-words accuracy, ML Kit vs ML Kit + Gemma, 50 cheques (target +10 pp) | — | pending |
 | P1: median VLM step (target < 3 s) | — | pending |
 | P2: spoken amounts, 5 voices × 10, airplane mode (target ≥ 95%) | — | pending |
-| P3: overlay drift on a hand-held sheet (target < 5 mm), CPU while guiding (target < 40%) | — | pending |
+| P3: overlay drift on a hand-held sheet (target < 5 mm), CPU while guiding (target < 40%) | — | pending (the camera chip shows fps, ms and CPU live) |
+| P4: Fill and Check on both slip types; Keystore + biometric unlock | — | pending |
+| P5: benchmark, GPU vs CPU vs NPU, same words-line task (On-device AI lab → eval/benchmark.md) | — | pending |
 
 ## Host-side checks (no device)
 
-`./gradlew :app:testDebugUnitTest` covers the amount parsers, rule engine, layout detector and
-scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
+`./gradlew :app:testStandardDebugUnitTest` (63 tests) covers the amount parsers, cheque and slip
+rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
+audit chain and scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.
