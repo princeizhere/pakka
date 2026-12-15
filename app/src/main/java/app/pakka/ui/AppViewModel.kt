@@ -19,6 +19,7 @@ import app.pakka.llm.ModelStore
 import app.pakka.llm.VlmReader
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
+import app.pakka.voice.IndicAsr
 import app.pakka.voice.Speaker
 import app.pakka.voice.VoiceInput
 import kotlinx.coroutines.launch
@@ -49,10 +50,11 @@ data class WriteItem(val field: Field, val text: String, val hi: String, val en:
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val speaker = Speaker(app)
-    private val voice = VoiceInput(app)
     private val reader = ChequeReader()
     val models = ModelStore(app)
     val vlm = VlmReader(app, models)
+    private val indic = IndicAsr(models)
+    private val voice = VoiceInput(app, indic, viewModelScope)
     private val agent = CheckAgent(app, reader, vlm)
     private val evalRunner = EvalRunner(app, agent)
 
@@ -102,6 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startGuide() {
         guide = GuideState()
         screen = Screen.GUIDE_ASK
+        if (indic.isInstalled()) viewModelScope.launch { indic.warmUp() }
         speaker.say("कितने रुपये का चेक भरना है?", "How much is the cheque for?")
     }
 
@@ -140,7 +143,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun confirmPrompt(v: Long) =
-        speaker.say("आपने ${IndianAmountWords.groupIndian(v)} रुपये कहा। सही है?", "You said rupees ${IndianAmountWords.groupIndian(v)}. Is that right?")
+        speaker.say("₹${IndianAmountWords.groupIndian(v)}, ठीक है?", "Rupees ${IndianAmountWords.groupIndian(v)}. Is that right?")
 
     fun typeAmount(text: String) {
         val digits = text.filter { it.isDigit() }.take(11)
@@ -245,5 +248,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         speaker.shutdown()
         reader.close()
         vlm.close()
+        indic.close()
     }
 }

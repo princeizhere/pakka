@@ -29,6 +29,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // Compress native libraries in the APK: a much smaller download, extracted once on install.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -59,6 +62,8 @@ dependencies {
 
     // On-device LLM runtime (Gemma 4 E2B .litertlm, sideloaded; never downloaded by the app)
     implementation(libs.litertlm)
+    // Offline speech runtime (IndicConformer Hindi, sideloaded)
+    implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
 
     testImplementation(libs.junit)
 }

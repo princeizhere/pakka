@@ -7,17 +7,27 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Speech input that prefers the phone's on-device recogniser and reports honestly which one ran.
  *
- * Order: on-device recogniser (Android 12+, if it has the language) -> system recogniser with
- * EXTRA_PREFER_OFFLINE. The roadmap swaps in AI4Bharat IndicConformer via sherpa-onnx so Hindi
- * recognition is guaranteed offline on every phone.
+ * Order for Hindi: AI4Bharat IndicConformer via sherpa-onnx (if the model is sideloaded; offline on
+ * every phone) -> the phone's on-device recogniser (Android 12+, if it has the language) -> system
+ * recogniser with EXTRA_PREFER_OFFLINE.
  */
-class VoiceInput(private val context: Context) {
+class VoiceInput(
+    private val context: Context,
+    private val indic: IndicAsr? = null,
+    private val scope: CoroutineScope? = null,
+) {
 
     enum class Engine(val label: String) {
+        INDIC_CONFORMER("IndicConformer Hindi · sherpa-onnx · on-device"),
         ON_DEVICE("On-device speech recogniser"),
         SYSTEM_OFFLINE_PREFERRED("System recogniser (offline preferred)"),
     }
@@ -31,23 +41,50 @@ class VoiceInput(private val context: Context) {
     }
 
     private var recognizer: SpeechRecognizer? = null
+    private var job: Job? = null
 
     val isAvailable: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
     /** Must be called on the main thread. */
     fun start(languageTag: String, listener: Listener) {
+        stop()
+        if (languageTag.startsWith("hi") && indic != null && scope != null && indic.isInstalled()) {
+            job = scope.launch {
+                try {
+                    listener.onReady()
+                    val heard = indic.listen { level -> scope.launch(Dispatchers.Main) { listener.onLevel(level * 10f - 2f) } }
+                    when {
+                        heard == null -> listener.onError("Didn't catch that. Tap the mic and speak again.")
+                        heard.text.isBlank() -> listener.onError("Didn't catch that. Tap the mic and speak again.")
+                        else -> listener.onFinal(listOf(heard.text), Engine.INDIC_CONFORMER)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Model or mic failed: fall back to the phone's recogniser, and the trace will say which ran.
+                    beginAndroid(languageTag, listener)
+                }
+            }
+            return
+        }
+        beginAndroid(languageTag, listener)
+    }
+
+    private fun beginAndroid(languageTag: String, listener: Listener) {
         val onDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         begin(if (onDevice) Engine.ON_DEVICE else Engine.SYSTEM_OFFLINE_PREFERRED, languageTag, listener)
     }
 
     fun stop() {
+        job?.cancel(); job = null
         recognizer?.run { stopListening(); cancel(); destroy() }
         recognizer = null
     }
 
     private fun begin(engine: Engine, languageTag: String, listener: Listener) {
-        stop()
+        recognizer?.run { stopListening(); cancel(); destroy() }
+        recognizer = null
         val r = if (engine == Engine.ON_DEVICE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         } else {
