@@ -1,0 +1,179 @@
+package app.pakka.vision
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
+import app.pakka.agent.Tracer
+import app.pakka.core.cheque.ChequeLayout
+import app.pakka.core.cheque.ChequeReading
+import app.pakka.core.cheque.Field
+import app.pakka.core.cheque.NRect
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.max
+
+/**
+ * Reads a cheque image into structured fields, entirely on-device.
+ *
+ * Text is assigned to fields per *word* (ML Kit element), not per line, because handwriting on
+ * the words line and the figures box often shares a baseline and OCR merges them into one line.
+ */
+class ChequeReader {
+
+    data class Word(val text: String, val box: NRect, val field: Field?)
+
+    data class Output(
+        val bitmap: Bitmap,
+        val reading: ChequeReading,
+        val words: List<Word>,
+    )
+
+    private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+    suspend fun read(input: Bitmap, tracer: Tracer): Output {
+        // A portrait photo of a landscape cheque could be rotated either way: try both, keep the
+        // reading that lands more words inside cheque fields.
+        val rotations = if (input.height > input.width) listOf(90f, 270f) else listOf(0f)
+        var bmp: Bitmap? = null
+        var words: List<Word> = emptyList()
+        for (deg in rotations) {
+            val suffix = if (deg == 0f) "" else " (${deg.toInt()}°)"
+            val b = tracer.step("Straighten & size image$suffix", "Android graphics", { "${it.width}×${it.height}px" }) {
+                withContext(Dispatchers.Default) { normalise(input, deg) }
+            }
+            val text = tracer.step("Read printed + handwritten text$suffix", "ML Kit Text Recognition v2 · on-device", {
+                "${it.textBlocks.sumOf { blk -> blk.lines.size }} lines"
+            }) {
+                recognizer.process(InputImage.fromBitmap(b, 0)).await()
+            }
+            val placed = tracer.step("Locate cheque fields$suffix", "CTS-2010 layout map", { ws ->
+                "${ws.count { it.field != null }} words placed in ${ws.mapNotNull { it.field }.distinct().size} fields"
+            }) {
+                withContext(Dispatchers.Default) { place(text, b.width, b.height) }
+            }
+            if (bmp == null || placed.count { it.field != null } > words.count { it.field != null }) {
+                bmp = b; words = placed
+            }
+            if (words.count { it.field != null } >= 6) break
+        }
+        val image = bmp!!
+        val ink = tracer.step("Look for a signature", "Ink-density analysis", { "%.1f%% ink".format(it * 100) }) {
+            withContext(Dispatchers.Default) { inkRatio(image, ChequeLayout.regions.getValue(Field.SIGNATURE)) }
+        }
+        val reading = ChequeReading(
+            dateText = join(words, Field.DATE),
+            payeeText = join(words, Field.PAYEE),
+            wordsText = join(words, Field.WORDS),
+            figuresText = join(words, Field.FIGURES),
+            signatureInk = ink,
+        )
+        return Output(image, reading, words)
+    }
+
+    fun close() = recognizer.close()
+
+    // ---------------------------------------------------------------------------------
+
+    private fun normalise(src: Bitmap, degrees: Float): Bitmap {
+        var b = src
+        if (degrees != 0f) {
+            b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(degrees) }, true)
+        }
+        val maxW = 2000
+        if (b.width > maxW) {
+            val h = (b.height * maxW.toFloat() / b.width).toInt()
+            b = Bitmap.createScaledBitmap(b, maxW, h, true)
+        }
+        return if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    private fun place(text: Text, w: Int, h: Int): List<Word> = buildList {
+        for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
+            val r = el.boundingBox ?: continue
+            val box = NRect(r.left / w.toFloat(), r.top / h.toFloat(), r.right / w.toFloat(), r.bottom / h.toFloat())
+            val field = ChequeLayout.fieldAt(box.centerX, box.centerY)
+            val cleaned = clean(field, el.text) ?: continue
+            add(Word(cleaned, box, field))
+        }
+    }
+
+    /** Drop the words a bank prints on every leaf so only handwriting reaches the rules. */
+    private fun clean(field: Field?, raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        val lower = t.lowercase().trim('.', ',', ':')
+        return when (field) {
+            Field.PAYEE -> t.takeUnless { lower in setOf("pay", "or", "bearer", "order", "or bearer") }
+            Field.WORDS -> t.takeUnless { lower in setOf("rupees", "rupee", "rs", "रुपये", "रुपए") }
+            Field.FIGURES -> t.replace("₹", "").takeUnless { it.isBlank() || lower in setOf("rs", "rs.", "₹") }
+            Field.DATE -> t.filter { it.isDigit() || it in "/-." }.takeUnless { it.isEmpty() }
+            Field.SIGNATURE -> null   // a signature is judged by ink, never by OCR
+            null -> t
+        }
+    }
+
+    /**
+     * Reading order for a field: cluster words into lines (a word joins a line when its centre
+     * sits within half a word-height of the line), then read lines top-down, words left-right.
+     * Robust to the up/down drift of handwriting, unlike fixed horizontal bands.
+     */
+    private fun join(words: List<Word>, field: Field): String? {
+        val mine = words.filter { it.field == field }.sortedBy { it.box.top }
+        if (mine.isEmpty()) return null
+        val lines = mutableListOf<MutableList<Word>>()
+        for (w in mine) {
+            val h = w.box.bottom - w.box.top
+            val line = lines.firstOrNull { l ->
+                val ref = l.first()
+                kotlin.math.abs(ref.box.centerY - w.box.centerY) < max(h, ref.box.bottom - ref.box.top) * 0.5f
+            }
+            if (line != null) line += w else lines += mutableListOf(w)
+        }
+        return lines
+            .sortedBy { l -> l.minOf { it.box.top } }
+            .joinToString(" ") { l -> l.sortedBy { it.box.left }.joinToString(" ") { it.text } }
+            .takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Share of pixels in [region] that are much darker than the paper around them.
+     * Adaptive to lighting: the threshold follows the region's own median brightness.
+     */
+    private fun inkRatio(bmp: Bitmap, region: NRect): Float {
+        val x0 = (region.left * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+        val y0 = (region.top * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+        val x1 = (region.right * bmp.width).toInt().coerceIn(x0 + 1, bmp.width)
+        val y1 = (region.bottom * bmp.height).toInt().coerceIn(y0 + 1, bmp.height)
+        val w = x1 - x0
+        val h = y1 - y0
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, x0, y0, w, h)
+        val lum = IntArray(px.size) { i ->
+            val c = px[i]
+            (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+        }
+        val hist = IntArray(256)
+        lum.forEach { hist[it]++ }
+        var acc = 0
+        var median = 255
+        for (i in 0..255) { acc += hist[i]; if (acc >= lum.size / 2) { median = i; break } }
+        val threshold = max(30, (median * 0.55f).toInt())
+        val dark = lum.count { it < threshold }
+        return dark.toFloat() / lum.size
+    }
+}
+
+/** Minimal Task -> coroutine bridge (avoids pulling in an extra library for one function). */
+suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    addOnSuccessListener { cont.resume(it) }
+    addOnFailureListener { cont.resumeWithException(it) }
+    addOnCanceledListener { cont.cancel() }
+}
