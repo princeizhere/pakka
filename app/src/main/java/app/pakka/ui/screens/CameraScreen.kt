@@ -82,7 +82,14 @@ import app.pakka.core.cheque.ChequeLayout
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
+import app.pakka.core.geometry.Homography
+import app.pakka.core.geometry.Pt
 import app.pakka.vision.ImageSource
+import app.pakka.vision.PaperTracker
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.compose.runtime.collectAsState
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -109,6 +116,10 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
     val items = if (guideMode) vm.writeItems() else emptyList()
     val active = vm.guide.activeField
 
+    val tracker = remember { PaperTracker(context) }
+    DisposableEffect(tracker) { onDispose { tracker.release() } }
+    val track by tracker.track.collectAsState()
+
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var capture by remember { mutableStateOf<ImageCapture?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -119,8 +130,9 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewSize = it }) {
             if (granted) {
-                CameraPreview(onReady = { c, cam -> capture = c; camera = cam })
-                GuideOverlay(viewSize, items.map { it.field to it.text }, if (guideMode) active else -1)
+                CameraPreview(tracker, onReady = { c, cam -> capture = c; camera = cam })
+                GuideOverlay(viewSize, items.map { it.field to it.text }, if (guideMode) active else -1, track)
+                TrackChip(track, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
             } else {
                 Text(
                     "Camera permission is needed to guide you on the paper.",
@@ -179,7 +191,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                         onClick = {
                             val c = capture ?: return@Button
                             busy = true
-                            takeFramed(c, context, viewSize,
+                            takeFramed(c, context, viewSize, tracker.lastQuad,
                                 onBitmap = { bmp -> busy = false; vm.check(ImageSource.FromBitmap(bmp), fromGuide = guideMode) },
                                 onError = { busy = false; error = it })
                         },
@@ -196,10 +208,12 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
 }
 
 @Composable
-private fun CameraPreview(onReady: (ImageCapture, Camera) -> Unit) {
+private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(analysisExecutor) { onDispose { analysisExecutor.shutdown() } }
     DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -212,9 +226,20 @@ private fun CameraPreview(onReady: (ImageCapture, Camera) -> Unit) {
                 .setResolutionSelector(selector)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .build()
+            // Small frames for tracking; the newest frame only, so a slow frame never queues up.
+            val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(ResolutionStrategy(android.util.Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                        .build(),
+                )
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+                .also { it.setAnalyzer(analysisExecutor, tracker) }
             try {
                 provider.unbindAll()
-                val cam = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
+                val cam = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
                 onReady(capture, cam)
             } catch (e: Exception) {
                 Log.e("Pakka", "Camera bind failed", e)
@@ -227,11 +252,21 @@ private fun CameraPreview(onReady: (ImageCapture, Camera) -> Unit) {
 
 /** Dims everything outside the cheque frame and draws the field boxes, highlighting the active one. */
 @Composable
-private fun GuideOverlay(view: IntSize, items: List<Pair<app.pakka.core.cheque.Field, String>>, active: Int) {
+private fun GuideOverlay(
+    view: IntSize,
+    items: List<Pair<app.pakka.core.cheque.Field, String>>,
+    active: Int,
+    track: PaperTracker.Track?,
+) {
     val measurer = rememberTextMeasurer()
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glow by pulse.animateFloat(0.35f, 0.85f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "glow")
     if (view == IntSize.Zero) return
+    val quad = track?.quad
+    if (quad != null) {
+        PaperOverlay(view, quad, track.frameAspect, items, active, glow, measurer)
+        return
+    }
     Canvas(Modifier.fillMaxSize()) {
         val f = frameFor(view)
         val hole = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(f, CornerRadius(24f))) }
@@ -262,10 +297,83 @@ private fun GuideOverlay(view: IntSize, items: List<Pair<app.pakka.core.cheque.F
     }
 }
 
+/**
+ * Boxes drawn through the paper's homography: they tilt, shrink and move with the cheque.
+ * The quad comes in 0..1 coordinates of the upright analysis frame; PreviewView shows the same
+ * 16:9 stream with FILL_CENTER, so the same scale-and-centre maps it onto the view.
+ */
+@Composable
+private fun PaperOverlay(
+    view: IntSize,
+    quad: List<Pt>,
+    frameAspect: Float,
+    items: List<Pair<app.pakka.core.cheque.Field, String>>,
+    active: Int,
+    glow: Float,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+) {
+    Canvas(Modifier.fillMaxSize()) {
+        val vw = view.width.toDouble(); val vh = view.height.toDouble()
+        val imgW = frameAspect.toDouble(); val imgH = 1.0
+        val scale = max(vw / imgW, vh / imgH)
+        val offX = (vw - imgW * scale) / 2; val offY = (vh - imgH * scale) / 2
+        val inView = quad.map { Pt(offX + it.x * imgW * scale, offY + it.y * imgH * scale) }
+        val h = Homography.unitTo(inView) ?: return@Canvas
+        fun poly(r: app.pakka.core.cheque.NRect) = Path().apply {
+            val a = h.map(r.left.toDouble(), r.top.toDouble()); moveTo(a.x.toFloat(), a.y.toFloat())
+            listOf(r.right to r.top, r.right to r.bottom, r.left to r.bottom).forEach { (x, y) ->
+                val p = h.map(x.toDouble(), y.toDouble()); lineTo(p.x.toFloat(), p.y.toFloat())
+            }
+            close()
+        }
+        val paper = poly(app.pakka.core.cheque.NRect(0f, 0f, 1f, 1f))
+        clipPath(paper, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.45f)) }
+        drawPath(paper, Pk.Green, style = Stroke(5f))
+        items.forEachIndexed { i, (field, text) ->
+            val r = ChequeLayout.regions.getValue(field)
+            val path = poly(r)
+            if (i == active) {
+                drawPath(path, Pk.Blue.copy(alpha = 0.22f * glow))
+                drawPath(path, Pk.Blue, style = Stroke(6f))
+                val tl = h.map(r.left.toDouble(), r.top.toDouble()); val bl = h.map(r.left.toDouble(), r.bottom.toDouble())
+                val tr = h.map(r.right.toDouble(), r.top.toDouble())
+                val boxH = tl.dist(bl).toFloat(); val boxW = tl.dist(tr).toFloat()
+                val fontPx = max(14f, min(boxH * 0.42f, 40f))
+                val layout = measurer.measure(
+                    text, TextStyle(color = Pk.Blue, fontSize = (fontPx / density).sp, fontWeight = FontWeight.Bold),
+                    constraints = Constraints(maxWidth = boxW.toInt().coerceAtLeast(1)),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                val bg = Size(layout.size.width + 16f, layout.size.height + 8f)
+                val at = Offset(tl.x.toFloat() + 4f, ((tl.y + bl.y) / 2).toFloat() - bg.height / 2)
+                drawRoundRect(Color.White.copy(alpha = 0.9f), at, bg, CornerRadius(8f))
+                drawText(layout, topLeft = Offset(at.x + 8f, at.y + 4f))
+            } else if (items.isNotEmpty()) {
+                drawPath(path, Color.White.copy(alpha = 0.6f), style = Stroke(2f))
+            }
+        }
+    }
+}
+
+/** Live tracking status: what's locked, how, and what it costs (the numbers HackTracker sees). */
+@Composable
+private fun TrackChip(t: PaperTracker.Track?, modifier: Modifier) {
+    val text = when {
+        t == null -> "Starting tracker…"
+        t.quad == null -> "Looking for the paper · using the frame"
+        else -> "Paper locked · " + (if (t.source == PaperTracker.Source.FEATURES) "features" else "edges")
+    } + (t?.let { " · %.0f fps · %d ms".format(it.fps, it.frameMs) + (it.cpuPercent?.let { c -> " · CPU %.0f%%".format(c) } ?: "") } ?: "")
+    Text(
+        text, color = Color.White, style = MaterialTheme.typography.labelMedium,
+        modifier = modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
 private fun takeFramed(
     capture: ImageCapture,
     context: android.content.Context,
     view: IntSize,
+    quad: List<Pt>?,
     onBitmap: (Bitmap) -> Unit,
     onError: (String) -> Unit,
 ) {
@@ -276,7 +384,9 @@ private fun takeFramed(
             image.close()
             val upright = if (rot == 0) raw else
                 Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
-            onBitmap(cropToFrame(upright, view))
+            // Tracked paper: flatten it. Otherwise crop to the on-screen frame.
+            val flat = quad?.let { runCatching { PaperTracker.warp(upright, it) }.getOrNull() }
+            onBitmap(flat ?: cropToFrame(upright, view))
         }
         override fun onError(exception: ImageCaptureException) = onError(exception.message ?: "Capture failed")
     })

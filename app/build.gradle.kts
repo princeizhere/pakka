@@ -64,6 +64,8 @@ dependencies {
     implementation(libs.litertlm)
     // Offline speech runtime (IndicConformer Hindi, sideloaded)
     implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
+    // Paper tracking for the AR guide (edges, ORB features, homography)
+    implementation(libs.opencv)
 
     testImplementation(libs.junit)
 }
