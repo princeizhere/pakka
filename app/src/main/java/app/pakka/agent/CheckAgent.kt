@@ -16,6 +16,7 @@ import app.pakka.core.cheque.Severity
 import app.pakka.core.cheque.Verdict
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 
 /**
@@ -139,7 +140,8 @@ class CheckAgent(
                     "\"${t.text}\" · ${t.tokens?.let { "$it tokens · " } ?: ""}${t.millis} ms$speed$temp"
                 }
             }) { v.transcribe(crop) }
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }   // a cancelled check must stop, not carry on
+            .getOrNull()
         return if (t == null || t.text.isBlank()) read.reading else read.reading.copy(wordsSecondText = t.text)
     }
 

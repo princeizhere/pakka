@@ -1,20 +1,26 @@
 package app.pakka.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
@@ -48,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +66,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -76,18 +83,16 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.pakka.core.geometry.Homography
+import app.pakka.core.geometry.Pt
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
-import app.pakka.core.geometry.Homography
-import app.pakka.core.geometry.Pt
 import app.pakka.vision.ImageSource
 import app.pakka.vision.PaperTracker
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.compose.runtime.collectAsState
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -109,8 +114,13 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var askedOnce by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; askedOnce = true }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    val activity = context as? Activity
+    // After a denial with "don't ask again" the system dialog no longer appears: send the user to Settings.
+    val blocked = askedOnce && !granted && activity != null &&
+        !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
 
     val kind = vm.docKind
     val items = if (guideMode) vm.writeItems() else emptyList()
@@ -130,14 +140,36 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewSize = it }) {
             if (granted) {
-                CameraPreview(tracker, onReady = { c, cam -> capture = c; camera = cam })
+                CameraPreview(
+                    tracker,
+                    onReady = { c, cam -> capture = c; camera = cam; error = null },
+                    onFailed = { error = it },
+                )
                 GuideOverlay(viewSize, kind, items.map { it.field to it.text }, if (guideMode) active else -1, track)
                 TrackChip(track, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
             } else {
-                Text(
-                    "Camera permission is needed to guide you on the paper.",
-                    color = Color.White, modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                )
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "कैमरा की अनुमति चाहिए · Camera permission is needed to guide you on the paper.",
+                        color = Color.White, style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Gap(14.dp)
+                    Button(onClick = {
+                        if (blocked) {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } else ask.launch(Manifest.permission.CAMERA)
+                    }) { Text(if (blocked) "Open settings" else "Allow camera") }
+                    Gap(8.dp)
+                    OutlinedButton(onClick = onScanner, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                        Text("Use document scanner instead")
+                    }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
@@ -181,7 +213,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                 }
                 if (active == items.lastIndex) Gap(10.dp)
             }
-            if (!guideMode || active == items.lastIndex) {
+            if (!guideMode || active == items.lastIndex || !granted) {
                 if (!guideMode) {
                     Text("Hold steady, fill the frame, avoid glare.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
                     Gap(10.dp)
@@ -191,7 +223,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                         onClick = {
                             val c = capture ?: return@Button
                             busy = true
-                            takeFramed(c, context, viewSize, kind.aspect, tracker.lastQuad,
+                            takeFramed(c, viewSize, kind.aspect, tracker.lastQuad,
                                 onBitmap = { bmp -> busy = false; vm.check(ImageSource.FromBitmap(bmp), fromGuide = guideMode) },
                                 onError = { busy = false; error = it })
                         },
@@ -208,44 +240,56 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
 }
 
 @Composable
-private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera) -> Unit) {
+private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera) -> Unit, onFailed: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(analysisExecutor) { onDispose { analysisExecutor.shutdown() } }
     DisposableEffect(owner) {
+        var disposed = false
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
-            val provider = future.get()
-            val selector = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build()
-            val preview = Preview.Builder().setResolutionSelector(selector).build()
-                .also { it.surfaceProvider = view.surfaceProvider }
-            val capture = ImageCapture.Builder()
-                .setResolutionSelector(selector)
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                .build()
-            // Small frames for tracking; the newest frame only, so a slow frame never queues up.
-            val analysis = ImageAnalysis.Builder()
-                .setResolutionSelector(
-                    ResolutionSelector.Builder()
-                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                        .setResolutionStrategy(ResolutionStrategy(android.util.Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
-                        .build(),
-                )
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-                .also { it.setAnalyzer(analysisExecutor, tracker) }
+            if (disposed) return@addListener // screen already gone: don't turn the camera on behind another screen
             try {
+                val provider = future.get()
+                val ratio = AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+                val preview = Preview.Builder()
+                    .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(ratio).build()).build()
+                    .also { it.surfaceProvider = view.surfaceProvider }
+                // ~3.7 MP is plenty for OCR of a cheque that fills the frame, and keeps 50 MP sensors from exhausting memory.
+                val captureSelector = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(ratio)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(android.util.Size(2560, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                    ).build()
+                val capture = ImageCapture.Builder()
+                    .setResolutionSelector(captureSelector)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .build()
+                // Small frames for tracking; the newest frame only, so a slow frame never queues up.
+                val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(
+                        ResolutionSelector.Builder()
+                            .setAspectRatioStrategy(ratio)
+                            .setResolutionStrategy(ResolutionStrategy(android.util.Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                            .build(),
+                    )
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { it.setAnalyzer(analysisExecutor, tracker) }
                 provider.unbindAll()
                 val cam = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
                 onReady(capture, cam)
             } catch (e: Exception) {
                 Log.e("Pakka", "Camera bind failed", e)
+                onFailed("Camera couldn't start. Use the document scanner button instead.")
             }
         }, ContextCompat.getMainExecutor(context))
-        onDispose { runCatching { future.get().unbindAll() } }
+        onDispose {
+            disposed = true
+            if (future.isDone) runCatching { future.get().unbindAll() }
+        }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
 }
@@ -371,27 +415,38 @@ private fun TrackChip(t: PaperTracker.Track?, modifier: Modifier) {
     )
 }
 
+private val captureExecutor = Executors.newSingleThreadExecutor()
+private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+/** Capture, rotate and crop on a background thread; results are posted back to the main thread. */
 private fun takeFramed(
     capture: ImageCapture,
-    context: android.content.Context,
     view: IntSize,
     aspect: Float,
     quad: List<Pt>?,
     onBitmap: (Bitmap) -> Unit,
     onError: (String) -> Unit,
 ) {
-    capture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
+    capture.takePicture(captureExecutor, object : ImageCapture.OnImageCapturedCallback() {
         override fun onCaptureSuccess(image: ImageProxy) {
-            val rot = image.imageInfo.rotationDegrees
-            val raw = image.toBitmap()
-            image.close()
-            val upright = if (rot == 0) raw else
-                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
-            // Tracked paper: flatten it. Otherwise crop to the on-screen frame.
-            val flat = quad?.let { runCatching { PaperTracker.warp(upright, it, aspect = aspect) }.getOrNull() }
-            onBitmap(flat ?: cropToFrame(upright, view, aspect))
+            try {
+                val rot = image.imageInfo.rotationDegrees
+                val raw = try { image.toBitmap() } finally { image.close() }
+                val upright = if (rot == 0) raw else
+                    Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
+                        .also { if (it !== raw) raw.recycle() }
+                // Tracked paper: flatten it. Otherwise crop to the on-screen frame.
+                val flat = quad?.let { runCatching { PaperTracker.warp(upright, it, aspect = aspect) }.getOrNull() }
+                val cropped = flat ?: cropToFrame(upright, view, aspect)
+                if (cropped !== upright) upright.recycle()
+                mainHandler.post { onBitmap(cropped) }
+            } catch (t: Throwable) {
+                mainHandler.post { onError(if (t is OutOfMemoryError) "Photo too large for memory. Try the scanner." else t.message ?: "Capture failed") }
+            }
         }
-        override fun onError(exception: ImageCaptureException) = onError(exception.message ?: "Capture failed")
+        override fun onError(exception: ImageCaptureException) {
+            mainHandler.post { onError(exception.message ?: "Capture failed") }
+        }
     })
 }
 

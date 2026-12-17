@@ -42,6 +42,18 @@ class ChequeRulesTest {
         assertEquals(listOf("WORDS_FIGURES_MAYBE_MISMATCH"), c)
     }
 
+    /** "S" read as 5 is a guess: it may raise a re-check, never a confident "banks will return this". */
+    @Test fun guessedDigitsDowngradeToWarning() {
+        val c = codes(good().copy(figuresText = "47,S80/-"))
+        assertTrue("WORDS_FIGURES_MAYBE_MISMATCH" in c)
+        assertFalse("WORDS_FIGURES_MISMATCH" in c)
+    }
+
+    @Test fun guessedDigitsDoNotContradictTheUserConfidently() {
+        val v = ChequeRules.evaluate(good().copy(figuresText = "47,S80/-"), today, Expected(47_850, null, today))
+        assertEquals(Severity.WARNING, v.findings.first { it.code == "EXPECTED_AMOUNT_MISMATCH" }.severity)
+    }
+
     @Test fun staleAndPostDated() {
         assertTrue("DATE_STALE" in codes(good().copy(dateText = "10082026")))
         assertFalse("DATE_STALE" in codes(good().copy(dateText = "16092026")))   // within 3 months

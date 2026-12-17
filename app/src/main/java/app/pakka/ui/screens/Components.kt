@@ -202,6 +202,8 @@ fun rememberChequeScanner(onImage: (Uri) -> Unit, onError: (String) -> Unit): ()
                 scanner.getStartScanIntent(activity)
                     .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
                     .addOnFailureListener {
+                        // Pakka maps fields assuming the image is just the cheque, so ask for a cropped photo.
+                        onError("Scanner unavailable. Pick a photo cropped to just the cheque.")
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
             }

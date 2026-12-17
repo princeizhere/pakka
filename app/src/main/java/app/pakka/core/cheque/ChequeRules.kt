@@ -89,6 +89,8 @@ object ChequeRules {
         val figures = parseFigures(reading.figuresText)
         val words = WordsFusion.fuse(reading.wordsText, reading.wordsSecondText)
         val wordsValue = words.value
+        // Letters read as digits (O→0, S→5, l→1) are guesses, so they can't support a confident error.
+        val figuresConfident = !needsDigitGuess(reading.figuresText)
 
         when {
             figures == null && wordsValue == null && reading.figuresText.isNullOrBlank() && reading.wordsText.isNullOrBlank() ->
@@ -107,7 +109,7 @@ object ChequeRules {
                 out += Finding("WORDS_READERS_DISAGREE", Field.WORDS, Severity.WARNING,
                     "The two on-device readers disagree on the amount in words (₹${fmt(words.primaryValue!!)} vs ₹${fmt(words.secondValue!!)}); figures say ₹${fmt(figures)}. Please re-check the words line.",
                     "शब्दों में लिखी रकम दो तरह से पढ़ी गई (₹${fmt(words.primaryValue!!)} या ₹${fmt(words.secondValue!!)}); अंकों में ₹${fmt(figures)} है। शब्दों वाली लाइन दोबारा जाँचें।")
-            figures != wordsValue && words.confident ->
+            figures != wordsValue && words.confident && figuresConfident ->
                 out += Finding("WORDS_FIGURES_MISMATCH", Field.WORDS, Severity.ERROR,
                     if (kind.isSlip) "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. The bank will refuse this slip: fill a fresh one."
                     else "Words say ₹${fmt(wordsValue)} but figures say ₹${fmt(figures)}. Banks return such cheques, and corrections aren't allowed: use a fresh leaf.",
@@ -132,7 +134,8 @@ object ChequeRules {
         expected?.amount?.let { want ->
             val got = figures ?: wordsValue
             if (got != null && got != want) {
-                out += Finding("EXPECTED_AMOUNT_MISMATCH", Field.FIGURES, Severity.ERROR,
+                val sure = if (figures != null) figuresConfident else words.confident
+                out += Finding("EXPECTED_AMOUNT_MISMATCH", Field.FIGURES, if (sure) Severity.ERROR else Severity.WARNING,
                     "You said ₹${fmt(want)}, but the ${kind.en.lowercase()} says ₹${fmt(got)}.",
                     "आपने ₹${fmt(want)} बताया था, लेकिन ${kind.hi} पर ₹${fmt(got)} लिखा है।")
             }
@@ -161,7 +164,7 @@ object ChequeRules {
     fun parseFigures(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
         val cleaned = raw
-            .replace(Regex("(?i)rs\\.?|inr|₹|rupees"), " ")
+            .replace(CURRENCY, " ")
             .replace('O', '0').replace('o', '0')
             .replace('S', '5').replace('s', '5')
             .replace('l', '1').replace('I', '1').replace('|', '1')
@@ -170,6 +173,11 @@ object ChequeRules {
         val digits = cleaned.filter { it.isDigit() }
         return digits.takeIf { it.isNotEmpty() && it.length <= 12 }?.toLongOrNull()
     }
+
+    private val CURRENCY = Regex("(?i)rs\\.?|inr|₹|rupees")
+
+    /** True when [parseFigures] had to read a letter as a digit. */
+    private fun needsDigitGuess(raw: String?) = raw != null && raw.replace(CURRENCY, " ").any { it in "OoSslI|" }
 
     private fun hasTerminator(raw: String) = raw.contains("/-") || raw.trimEnd().endsWith("/")
 

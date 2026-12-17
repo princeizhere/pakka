@@ -1,41 +1,48 @@
 package app.pakka.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pakka.agent.CheckAgent
 import app.pakka.agent.TraceStep
 import app.pakka.agent.Tracer
+import app.pakka.audit.AuditStore
 import app.pakka.core.amount.HindiNumberParser
 import app.pakka.core.amount.IndianAmountWords
-import app.pakka.core.cheque.Expected
+import app.pakka.core.audit.AuditChain
 import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Field
 import app.pakka.core.slip.AccountCheck
 import app.pakka.core.slip.Profile
-import app.pakka.profile.ProfileVault
-import app.pakka.profile.Unlock
-import androidx.fragment.app.FragmentActivity
-import app.pakka.eval.EvalRunner
 import app.pakka.eval.Benchmark
-import app.pakka.audit.AuditStore
-import app.pakka.core.audit.AuditChain
-import androidx.compose.runtime.mutableStateListOf
+import app.pakka.eval.EvalRunner
 import app.pakka.llm.ModelStore
 import app.pakka.llm.NpuBackends
 import app.pakka.llm.VlmReader
+import app.pakka.profile.ProfileVault
+import app.pakka.profile.Unlock
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
 import app.pakka.voice.IndicAsr
 import app.pakka.voice.Speaker
 import app.pakka.voice.VoiceInput
-import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen { HOME, GUIDE_ASK, GUIDE_WRITE, CAMERA_CHECK, CHECKING, RESULT, EVAL, SLIPS, PROFILE, ASSISTED }
 enum class GuideStep { AMOUNT, PAYEE, REVIEW }
@@ -113,9 +120,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishCustomer() { activeCustomer?.let { queue.remove(it) }; activeCustomer = null }
     fun auditBrokenAt(): Int? = AuditChain.firstBroken(audit)
 
-    private fun record(r: CheckAgent.Result) {
+    private suspend fun record(r: CheckAgent.Result) {
         val customer = activeCustomer ?: return
-        val png = java.io.ByteArrayOutputStream().also { r.bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val imageHash = withContext(Dispatchers.Default) {
+            val jpeg = ByteArrayOutputStream().also { r.bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            AuditChain.sha256(jpeg.toByteArray())
+        }
         val v = r.verdict
         val outcome = when {
             v.errors.isNotEmpty() -> "${v.errors.size} problem(s)"
@@ -127,9 +137,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             audit, System.currentTimeMillis(), agentName.ifBlank { "Agent" }, customer, r.kind.en, outcome,
             v.findings.filter { it.severity != app.pakka.core.cheque.Severity.PASS }.joinToString(",") { it.code }.ifEmpty { "all checks passed" },
             (v.figuresValue ?: v.wordsValue)?.let { "₹" + IndianAmountWords.groupIndian(it) } ?: "-",
-            engines, AuditChain.sha256(png),
+            engines, imageHash,
         )
-        auditStore.append(e)
+        withContext(Dispatchers.IO) { auditStore.append(e) }
         audit = audit + e
     }
 
@@ -189,15 +199,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** True while a check started from Guide mode, so the result compares paper against intent. */
     private var checkingAgainstGuide = false
+    private var checkJob: Job? = null
+
+    /** A scan launched now should be compared against the guide (write screen, or a rescan of a guide result). */
+    fun scanIsFromGuide(): Boolean =
+        screen == Screen.GUIDE_WRITE || (screen == Screen.RESULT && checkingAgainstGuide && guide.amount != null)
 
     // ---------------------------------------------------------------- navigation
 
     fun open(s: Screen) { screen = s }
     fun setKind(k: DocKind) { docKind = k }
 
+    /** Where a check that didn't come from the guide was started. */
+    private fun checkOrigin() = when {
+        activeCustomer != null -> Screen.ASSISTED
+        docKind.isSlip -> Screen.SLIPS
+        else -> Screen.HOME
+    }
+
     /** Returns false when the system should handle back (we're home). */
     fun back(): Boolean {
-        voice.stop(); speaker.stop()
+        stopListening(); speaker.stop()
+        if (screen == Screen.CHECKING) { checkJob?.cancel(); checkJob = null }
         screen = when (screen) {
             Screen.HOME -> return false
             Screen.GUIDE_ASK -> when (guide.step) {
@@ -206,24 +229,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 GuideStep.REVIEW -> { guide = guide.copy(step = GuideStep.PAYEE); Screen.GUIDE_ASK }
             }
             Screen.GUIDE_WRITE -> Screen.GUIDE_ASK
-            Screen.CAMERA_CHECK, Screen.CHECKING -> when {
-                activeCustomer != null -> Screen.ASSISTED
-                docKind.isSlip -> Screen.SLIPS
-                else -> Screen.HOME
-            }
+            Screen.CAMERA_CHECK -> checkOrigin()
+            Screen.CHECKING, Screen.RESULT -> if (checkingAgainstGuide) Screen.GUIDE_WRITE else checkOrigin()
             Screen.EVAL, Screen.SLIPS, Screen.ASSISTED -> Screen.HOME
             Screen.PROFILE -> Screen.SLIPS
-            Screen.RESULT -> when {
-                checkingAgainstGuide -> Screen.GUIDE_WRITE
-                activeCustomer != null -> Screen.ASSISTED
-                docKind.isSlip -> Screen.SLIPS
-                else -> Screen.HOME
-            }
         }
         return true
     }
 
-    fun home() { voice.stop(); speaker.stop(); screen = Screen.HOME }
+    fun home() { checkJob?.cancel(); checkJob = null; stopListening(); speaker.stop(); screen = Screen.HOME }
+
+    /** Stops the mic and the "listening" animation together, so the button never looks stuck on. */
+    private fun stopListening() {
+        voice.stop()
+        if (guide.listening) guide = guide.copy(listening = false, level = 0f, partial = "")
+    }
 
     // ---------------------------------------------------------------- guide: ask
 
@@ -243,12 +263,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openCameraCheck(kind: DocKind) { docKind = kind; screen = Screen.CAMERA_CHECK }
 
     fun listen() {
-        if (guide.listening) { voice.stop(); guide = guide.copy(listening = false); return }
+        if (guide.listening) { stopListening(); return }
         speaker.stop()
+        val language = if (guide.step == GuideStep.AMOUNT) "hi-IN" else "en-IN"
+        if (!voice.isAvailable(language)) {
+            guide = guide.copy(voiceError = "This phone has no speech recogniser. Please type instead.")
+            return
+        }
         val step = guide.step
         val started = SystemClock.elapsedRealtime()
         guide = guide.copy(listening = true, partial = "", voiceError = null)
-        voice.start(if (step == GuideStep.AMOUNT) "hi-IN" else "en-IN", object : VoiceInput.Listener {
+        voice.start(language, object : VoiceInput.Listener {
             override fun onLevel(rmsDb: Float) { guide = guide.copy(level = ((rmsDb + 2f) / 12f).coerceIn(0f, 1f)) }
             override fun onPartial(text: String) { guide = guide.copy(partial = text) }
             override fun onError(message: String) { guide = guide.copy(listening = false, voiceError = message, level = 0f) }
@@ -274,6 +299,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         })
+    }
+
+    fun micDenied() {
+        guide = guide.copy(listening = false, voiceError = "Microphone is blocked. Type below, or allow the microphone in Settings → Apps → Pakka.")
     }
 
     private fun confirmPrompt(v: Long) =
@@ -382,17 +411,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkError = null
         speaker.stop()
         screen = Screen.CHECKING
-        viewModelScope.launch {
+        checkJob?.cancel()
+        checkJob = viewModelScope.launch {
             try {
                 // In Fill mode the slip is checked against the details being written, even if not saved.
                 val against = if (docKind.isSlip && fromGuide && profile == null && guide.account.isNotBlank())
                     Profile(guide.name, guide.account) else profile
                 val r = agent.run(source, if (fromGuide) expected() else null, t, kind = docKind, profile = if (docKind.isSlip) against else null)
+                ensureActive()   // the user left, or started another check, while this one was reading
                 result = r
                 record(r)
                 screen = Screen.RESULT
                 speaker.say(r.summaryHi, r.summaryEn)
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                checkError = "This photo is too large for the phone's memory. Try the document scanner or a smaller photo."
+            } catch (e: Throwable) {
                 checkError = e.message ?: "Couldn't read this image."
             }
         }

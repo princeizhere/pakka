@@ -43,12 +43,17 @@ class VoiceInput(
     private var recognizer: SpeechRecognizer? = null
     private var job: Job? = null
 
-    val isAvailable: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
+    /** True if any engine can hear [languageTag]: the sideloaded Hindi model or the phone's recogniser. */
+    fun isAvailable(languageTag: String): Boolean =
+        usesIndic(languageTag) || SpeechRecognizer.isRecognitionAvailable(context)
+
+    private fun usesIndic(languageTag: String) =
+        languageTag.startsWith("hi") && scope != null && indic?.isInstalled() == true
 
     /** Must be called on the main thread. */
     fun start(languageTag: String, listener: Listener) {
         stop()
-        if (languageTag.startsWith("hi") && indic != null && scope != null && indic.isInstalled()) {
+        if (indic != null && scope != null && usesIndic(languageTag)) {
             job = scope.launch {
                 try {
                     listener.onReady()
@@ -111,10 +116,13 @@ class VoiceInput(
             }
 
             override fun onError(error: Int) {
-                val languageMissing = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                if (engine == Engine.ON_DEVICE && (languageMissing || error == SpeechRecognizer.ERROR_CLIENT)) {
-                    // The on-device model lacks this language: fall back, and say so in the trace.
+                // On-device recognisers vary by OEM (Samsung/Xiaomi report 11, 14, busy...). For anything other
+                // than "the user said nothing" or a missing permission, retry with the system recogniser.
+                val userSide = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                if (engine == Engine.ON_DEVICE && !userSide) {
+                    // Fall back, and say so in the trace.
                     begin(Engine.SYSTEM_OFFLINE_PREFERRED, languageTag, listener)
                     return
                 }

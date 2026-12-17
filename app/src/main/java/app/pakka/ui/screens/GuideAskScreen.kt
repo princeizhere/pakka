@@ -74,6 +74,7 @@ fun GuideAskScreen(vm: AppViewModel) {
     var pendingListen by remember { mutableStateOf(false) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && pendingListen) vm.listen()
+        else if (!granted) vm.micDenied()
         pendingListen = false
     }
     val listen = {
