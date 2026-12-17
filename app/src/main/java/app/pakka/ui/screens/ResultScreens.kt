@@ -54,7 +54,7 @@ fun CheckingScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().background(Pk.Mist).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        TopBar("Checking your cheque", "Every step runs on this phone", onBack = { vm.back() })
+        TopBar("Checking your ${vm.docKind.en.lowercase()}", "Every step runs on this phone", onBack = { vm.back() })
         Column(Modifier.padding(20.dp)) {
             if (vm.checkError == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)), color = Pk.Green, trackColor = Pk.Line)

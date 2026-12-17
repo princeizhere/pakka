@@ -87,6 +87,11 @@ class ChequeRulesTest {
         assertEquals(null, ChequeRules.parseFigures("   "))
     }
 
+    @Test fun dateReadsLookalikeLettersAsDigits() {
+        assertEquals(ChequeDateParser.Result.Ok(today), ChequeDateParser.parse("1S122026"))
+        assertEquals(ChequeDateParser.Result.Ok(today), ChequeDateParser.parse("1|5|1|2|2|0|2|6"))
+    }
+
     @Test fun dateFormats() {
         assertEquals(ChequeDateParser.Result.Ok(LocalDate.of(2026, 12, 15)), ChequeDateParser.parse("1 5 1 2 2 0 2 6"))
         assertEquals(ChequeDateParser.Result.Ok(LocalDate.of(2026, 12, 15)), ChequeDateParser.parse("15/12/26"))

@@ -68,7 +68,7 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented, builds, and has its logic unit-tested on the host (63 tests). **Nothing has been run on a physical phone yet**; device numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented, builds, and has its logic unit-tested on the host (65 tests). **Nothing has been run on a physical phone yet**; device numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -89,7 +89,7 @@ Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank
 Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically by AGP).
 
 ```bash
-./gradlew :app:testStandardDebugUnitTest      # 63 unit tests
+./gradlew :app:testStandardDebugUnitTest      # 65 unit tests
 ./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
 ./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)
 adb install -r app/build/outputs/apk/standard/release/app-standard-release.apk

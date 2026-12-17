@@ -2,6 +2,7 @@ package app.pakka.core.cheque
 
 import app.pakka.core.amount.WordsFusion
 import app.pakka.core.amount.IndianAmountWords
+import app.pakka.core.amount.LookalikeDigits
 import app.pakka.core.amount.Fuzzy
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -163,11 +164,7 @@ object ChequeRules {
     /** "47,850/-", "Rs. 47850.00", "₹ 47 850" -> 47850. Paise are ignored for comparison. */
     fun parseFigures(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
-        val cleaned = raw
-            .replace(CURRENCY, " ")
-            .replace('O', '0').replace('o', '0')
-            .replace('S', '5').replace('s', '5')
-            .replace('l', '1').replace('I', '1').replace('|', '1')
+        val cleaned = LookalikeDigits.fix(raw.replace(CURRENCY, " "))
             .replace(Regex("/-.*$"), "")
             .replace(Regex("[.,]\\d{2}\\s*$"), "")      // drop paise ".00"
         val digits = cleaned.filter { it.isDigit() }
@@ -177,7 +174,7 @@ object ChequeRules {
     private val CURRENCY = Regex("(?i)rs\\.?|inr|₹|rupees")
 
     /** True when [parseFigures] had to read a letter as a digit. */
-    private fun needsDigitGuess(raw: String?) = raw != null && raw.replace(CURRENCY, " ").any { it in "OoSslI|" }
+    private fun needsDigitGuess(raw: String?) = raw != null && LookalikeDigits.needsGuess(raw.replace(CURRENCY, " "))
 
     private fun hasTerminator(raw: String) = raw.contains("/-") || raw.trimEnd().endsWith("/")
 

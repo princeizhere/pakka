@@ -59,7 +59,7 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 
 ## Host-side checks (no device)
 
-`./gradlew :app:testStandardDebugUnitTest` (63 tests) covers the amount parsers, cheque and slip
+`./gradlew :app:testStandardDebugUnitTest` (65 tests) covers the amount parsers, cheque and slip
 rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
 audit chain and scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.

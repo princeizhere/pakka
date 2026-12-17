@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import app.pakka.agent.Tracer
+import app.pakka.core.cheque.ChequeDateParser
 import app.pakka.core.cheque.ChequeGeometry
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.DocKind
@@ -11,6 +12,7 @@ import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.LayoutDetector
 import app.pakka.core.cheque.NRect
 import app.pakka.core.cheque.OcrWord
+import app.pakka.core.slip.AccountCheck
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -89,16 +91,40 @@ class ChequeReader {
         val ink = tracer.step("Look for a signature", "Ink-density analysis", { "%.1f%% ink".format(it * 100) }) {
             withContext(Dispatchers.Default) { inkRatio(image, geometry.regions.getValue(Field.SIGNATURE)) }
         }
+        val dateText = join(words, Field.DATE).let { first ->
+            if (ChequeDateParser.parse(first) is ChequeDateParser.Result.Ok) first
+            else rereadBoxes(image, geometry, Field.DATE, tracer) {
+                ChequeDateParser.parse(it) is ChequeDateParser.Result.Ok
+            } ?: first
+        }
+        val accountText = join(words, Field.ACCOUNT).let { first ->
+            if (!kind.isSlip) first
+            else rereadBoxes(image, geometry, Field.ACCOUNT, tracer) {
+                AccountCheck.digits(it).length > AccountCheck.digits(first).length
+            } ?: first
+        }
         val reading = ChequeReading(
-            dateText = join(words, Field.DATE),
+            dateText = dateText,
             payeeText = join(words, Field.PAYEE),
             wordsText = join(words, Field.WORDS),
             figuresText = join(words, Field.FIGURES),
             signatureInk = ink,
             nameText = join(words, Field.NAME),
-            accountText = join(words, Field.ACCOUNT),
+            accountText = accountText,
         )
         return Output(image, reading, words, geometry)
+    }
+
+    /**
+     * Second look at a field written one digit per box, which OCR tends to skip over in a full-page
+     * read. Returns the new text only if it is [better]; otherwise the first reading stands.
+     */
+    private suspend fun rereadBoxes(
+        image: Bitmap, geometry: ChequeGeometry, field: Field, tracer: Tracer, better: (String) -> Boolean,
+    ): String? = tracer.step("Re-read ${field.en.lowercase()} boxes", "OpenCV digit strip → ML Kit · on-device", { it ?: "no better reading" }) {
+        val strip = withContext(Dispatchers.Default) { BoxedDigits.strip(image, geometry.regions.getValue(field)) }
+        strip?.let { recognizer.process(InputImage.fromBitmap(it, 0)).await().text.replace('\n', ' ').trim() }
+            ?.takeIf { it.isNotEmpty() && better(it) }
     }
 
     fun close() = recognizer.close()

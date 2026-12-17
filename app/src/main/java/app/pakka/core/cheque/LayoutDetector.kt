@@ -89,7 +89,9 @@ object LayoutDetector {
             val t = legend.minOf { it.box.top }
             val b = legend.maxOf { it.box.bottom }
             // The legend sits just above or just below the boxes: cover both sides of it.
-            regions[Field.DATE] = NRect(l - 0.02f, (t - 0.12f).coerceAtLeast(0f), 0.995f,
+            // A faint legend is often read only in part, so it may move the left edge out, never in.
+            val left = minOf(l - 0.02f, ChequeLayout.regions.getValue(Field.DATE).left)
+            regions[Field.DATE] = NRect(left, (t - 0.12f).coerceAtLeast(0f), 0.995f,
                 (b + 0.12f).coerceAtMost(regions.getValue(Field.PAYEE).top + 0.02f).coerceAtLeast(b + 0.02f))
             anchored += Field.DATE
         }

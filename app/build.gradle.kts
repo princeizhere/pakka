@@ -15,6 +15,7 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // standard: every phone. snapdragon: adds Qualcomm GenieX (≈240 MB of NPU/GPU runtimes) for
@@ -80,4 +81,6 @@ dependencies {
     add("snapdragonImplementation", libs.geniex)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

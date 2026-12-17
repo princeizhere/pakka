@@ -1,12 +1,13 @@
 package app.pakka.core.cheque
 
+import app.pakka.core.amount.LookalikeDigits
 import java.time.DateTimeException
 import java.time.LocalDate
 
 /**
  * Reads the date boxes of a CTS cheque. CTS-2010 leaves print DD MM YYYY boxes, so the
  * handwriting is usually a run of digits; separators are accepted too.
- * OCR often reads the box borders as "1" or "|", so non-digits are dropped first.
+ * OCR often reads the box borders as "|", so those are dropped before digits are read.
  */
 object ChequeDateParser {
 
@@ -18,7 +19,7 @@ object ChequeDateParser {
 
     fun parse(raw: String?): Result {
         if (raw.isNullOrBlank()) return Result.Empty
-        val text = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1')
+        val text = LookalikeDigits.fix(raw.replace("|", ""))
 
         Regex("(\\d{1,2})\\s*[/.\\-]\\s*(\\d{1,2})\\s*[/.\\-]\\s*(\\d{2,4})").find(text)?.let { m ->
             val (d, mo, y) = m.destructured

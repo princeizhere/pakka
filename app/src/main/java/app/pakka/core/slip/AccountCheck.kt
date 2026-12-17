@@ -1,5 +1,8 @@
 package app.pakka.core.slip
 
+import app.pakka.core.amount.Fuzzy
+import app.pakka.core.amount.LookalikeDigits
+
 /**
  * Compares the account number read off a slip with the one the user saved.
  * A wrong digit sends money to someone else's account, so this is the slip's most important check;
@@ -12,9 +15,7 @@ object AccountCheck {
     data class Result(val outcome: Outcome, val read: String, val differingPositions: List<Int>)
 
     /** Handwritten digits as OCR returns them: O→0, I/l/|→1, S→5, B→8; spaces and dashes dropped. */
-    fun digits(raw: String?): String = raw.orEmpty()
-        .map { c -> when (c) { 'O', 'o', 'D' -> '0'; 'I', 'l', '|', 'i' -> '1'; 'S', 's' -> '5'; 'B' -> '8'; 'Z', 'z' -> '2'; else -> c } }
-        .filter { it.isDigit() }.joinToString("")
+    fun digits(raw: String?): String = LookalikeDigits.fix(raw.orEmpty()).filter { it.isDigit() }
 
     fun compare(readRaw: String?, saved: String): Result {
         val read = digits(readRaw)
@@ -29,7 +30,7 @@ object AccountCheck {
         }
         // One digit dropped or added: OCR merges or splits box borders, so re-check rather than fail.
         val oneOff = kotlin.math.abs(read.length - want.length) == 1 &&
-            app.pakka.core.amount.Fuzzy.levenshtein(read, want) == 1
+            Fuzzy.levenshtein(read, want) == 1
         return Result(if (oneOff) Outcome.NEAR_MISS else Outcome.MISMATCH, read, emptyList())
     }
 
