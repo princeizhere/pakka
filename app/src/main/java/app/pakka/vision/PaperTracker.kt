@@ -87,22 +87,22 @@ class PaperTracker(context: Context) : ImageAnalysis.Analyzer {
     override fun analyze(image: ImageProxy) {
         image.use { img ->
             synchronized(lock) {
-                if (ready && !released) {
+                val now = SystemClock.elapsedRealtime()
+                if (ready && !released && now - lastRun >= MIN_INTERVAL_MS) {
+                    lastRun = now
                     // One bad frame must not take the app down: the guide falls back to the fixed frame.
-                    try { processFrame(img) } catch (e: Exception) { Log.w("Pakka", "Skipped a camera frame", e) }
+                    try { processFrame(lumaMat(img), img.imageInfo.rotationDegrees) } catch (e: Exception) { Log.w("Pakka", "Skipped a camera frame", e) }
                 }
             }
         }
     }
 
-    private fun processFrame(img: ImageProxy) {
+    /** Track one upright-able grayscale frame. Takes ownership of [luma]. */
+    internal fun processFrame(luma: Mat, rotationDegrees: Int) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastRun < MIN_INTERVAL_MS) return
-        lastRun = now
-        val t0 = SystemClock.elapsedRealtime()
 
         val workWidth = if (hot()) 320 else 480
-        val gray = upright(lumaMat(img), img.imageInfo.rotationDegrees, workWidth)
+        val gray = upright(luma, rotationDegrees, workWidth)
         val w = gray.cols().toDouble(); val h = gray.rows().toDouble()
 
         var source: Source? = null
@@ -117,7 +117,7 @@ class PaperTracker(context: Context) : ImageAnalysis.Analyzer {
 
         val smoothed = smoother.update(quadPx?.map { Pt(it.x / w, it.y / h) })
         lastQuad = smoothed
-        val ms = SystemClock.elapsedRealtime() - t0
+        val ms = SystemClock.elapsedRealtime() - now
         _track.value = Track(smoothed, if (smoothed == null) null else source ?: Source.FEATURES,
             (w / h).toFloat(), fps(now), ms, cpuShare(now), workWidth)
     }
