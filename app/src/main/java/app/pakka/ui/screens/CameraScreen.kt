@@ -97,6 +97,8 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
+private const val MAX_CAPTURE_PIXELS = 13_000_000L
+
 /** The cheque-shaped frame inside the preview, in view pixels. */
 private fun frameFor(view: IntSize, aspect: Float): Rect {
     val w = view.width.toFloat()
@@ -257,12 +259,17 @@ private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera)
                 val preview = Preview.Builder()
                     .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(ratio).build()).build()
                     .also { it.surfaceProvider = view.surfaceProvider }
-                // ~3.7 MP is plenty for OCR of a cheque that fills the frame, and keeps 50 MP sensors from exhausting memory.
+                // The phone is held upright, so a cheque spans the photo's SHORT side: 2160 px there gives OCR the
+                // ~2000 px wide cheque it works on. The cap keeps 50 MP sensors from exhausting memory.
                 val captureSelector = ResolutionSelector.Builder()
                     .setAspectRatioStrategy(ratio)
                     .setResolutionStrategy(
-                        ResolutionStrategy(android.util.Size(2560, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
-                    ).build()
+                        ResolutionStrategy(android.util.Size(3840, 2160), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                    )
+                    .setResolutionFilter { sizes, _ ->
+                        sizes.filter { it.width.toLong() * it.height <= MAX_CAPTURE_PIXELS }.ifEmpty { sizes }
+                    }
+                    .build()
                 val capture = ImageCapture.Builder()
                     .setResolutionSelector(captureSelector)
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
