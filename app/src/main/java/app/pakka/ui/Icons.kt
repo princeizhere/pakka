@@ -37,4 +37,9 @@ object PkIcons {
     val Next = icon("next", "M12,4l-1.41,1.41L16.17,11H4v2h12.17l-5.58,5.59L12,20l8,-8z")
     val Image = icon("image",
         "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z")
+    val Chevron = icon("chevron", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z")
+    val Expand = icon("expand", "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z")
+    val Stop = icon("stop", "M7,7h10v10H7z")
+    val Torch = icon("torch",
+        "M6,14l3,3v5h6v-5l3,-3V9H6V14zM11,2h2v3h-2zM3.5,5.88l1.41,-1.41 2.12,2.12L5.62,8zM16.96,6.59l2.12,-2.12 1.41,1.41L18.38,8z")
 }

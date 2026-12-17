@@ -1,50 +1,77 @@
 package app.pakka.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.pakka.core.amount.IndianAmountWords
+import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.Field
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class Sample(val asset: String, val label: String, val hint: String)
 
 val SAMPLES = listOf(
-    Sample("samples/cheque_ok.jpg", "Correct cheque", "everything in order"),
+    Sample("samples/cheque_ok.jpg", "Correct cheque", "Everything in order"),
     Sample("samples/cheque_mismatch.jpg", "Words ≠ figures", "47,850 vs 47,580"),
-    Sample("samples/cheque_stale_unsigned.jpg", "Stale & unsigned", "4 months old, no signature"),
+    Sample("samples/cheque_stale_unsigned.jpg", "Stale & unsigned", "Old date, no signature"),
 )
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+private const val HERO_AMOUNT = 47_850L
+
+/** What each field is checked for, in the order it appears on the paper. */
+private val CHECKS = listOf(
+    "Date" to "Filled in, and not over 3 months old",
+    "Pay" to "Not left blank",
+    "Amount" to "Words and figures say the same",
+    "Signature" to "Present. Pakka can't tell if it's genuine",
+    "Slips" to "Account digits, today's date, PAN above ₹50,000 cash",
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onGuide: () -> Unit,
@@ -56,159 +83,115 @@ fun HomeScreen(
     onAssisted: () -> Unit = {},
 ) {
     Column(
-        Modifier.fillMaxSize()
-            .background(Pk.Mist)
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().background(Pk.Ground).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Long-press the logo for the developer evaluation screen.
-        Row(Modifier.combinedClickable(onClick = {}, onLongClick = onEval), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pk.Ink), contentAlignment = Alignment.Center) {
-                Icon(PkIcons.Check, null, tint = Pk.Green, modifier = Modifier.size(26.dp))
+        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Long-press the name for the developer evaluation screen.
+                Text("Pakka", Modifier.combinedClickable(onClick = {}, onLongClick = onEval).weight(1f),
+                    style = MaterialTheme.typography.headlineMedium, color = Pk.Brand)
+                Icon(PkIcons.Shield, null, tint = Pk.InkSoft, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Works offline", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
             }
-            Spacer(Modifier.width(10.dp))
-            Text("Pakka", style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
-        }
-        Gap(18.dp)
-        Text("Paper pe galti,\nbank se pehle pakdo.", style = MaterialTheme.typography.displayLarge, color = Pk.Ink)
-        Gap(8.dp)
-        Text(
-            "Fill cheques right the first time, and catch the mistakes banks reject before you hand them over.",
-            style = MaterialTheme.typography.bodyLarge, color = Pk.InkSoft,
-        )
-        Gap(14.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Runs on this phone", PkIcons.Shield, fg = Pk.Green)
-            Pill("Works offline")
-            Pill("हिंदी + English")
-        }
-        Gap(22.dp)
+            Gap(12.dp)
+            HeroLeaf()
+            Gap(22.dp)
+            Text("Paper pe galti,\nbank se pehle pakdo.", style = MaterialTheme.typography.displayLarge, color = Pk.Ink)
+            Gap(20.dp)
+            ActionRow("चेक जाँचें", "Check a filled cheque", PkIcons.Scan, primary = true, onClick = onScan)
+            QuietButton("Use in-app camera instead", onCamera, icon = PkIcons.Camera)
+            Gap(6.dp)
+            ActionRow("चेक भरें", "Fill a cheque, step by step", PkIcons.Mic, primary = false, onClick = onGuide)
+            Gap(10.dp)
+            ActionRow("बैंक पर्ची", "Deposit & withdrawal slips", PkIcons.Edit, primary = false, onClick = onSlips)
 
-        ActionCard(
-            dark = true,
-            icon = PkIcons.Mic,
-            title = "चेक भरें · Fill a cheque",
-            body = "Say the amount in Hindi. Pakka shows exactly what to write in each box on the real paper.",
-            onClick = onGuide,
-        )
-        Gap(12.dp)
-        ActionCard(
-            dark = false,
-            icon = PkIcons.Scan,
-            title = "चेक जाँचें · Check a cheque",
-            body = "Scan a filled cheque. Pakka reads the handwriting and applies the bank's own rejection rules.",
-            onClick = onScan,
-            secondaryLabel = "Use in-app camera instead",
-            onSecondary = onCamera,
-        )
-        Gap(12.dp)
-        ActionCard(
-            dark = false,
-            icon = PkIcons.Edit,
-            title = "पर्ची · Deposit & withdrawal slips",
-            body = "Fill bank slips by voice, and check the account number against your details, kept encrypted on this phone.",
-            onClick = onSlips,
-        )
+            SectionTitle("Try a sample cheque")
+        }
+        Row(
+            Modifier.widthIn(max = 600.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) { SAMPLES.forEach { s -> SampleTile(s, DocKind.CHEQUE.aspect) { onSample(s) } } }
 
-        Gap(24.dp)
-        Text("Try a sample cheque", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-        Text("Printed specimens bundled with the app, run through the same pipeline.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
-        Gap(10.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SAMPLES.forEach { s ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Pk.Card)
-                        .border(1.dp, Pk.Line, RoundedCornerShape(14.dp))
-                        .clickable { onSample(s) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(PkIcons.Image, null, tint = Pk.InkSoft, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.label, style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-                        Text(s.hint, style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
+            SectionTitle("What gets checked")
+            Group {
+                CHECKS.forEachIndexed { i, (field, rule) ->
+                    if (i > 0) GroupDivider()
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                        Text(field, Modifier.width(92.dp), style = MaterialTheme.typography.labelLarge, color = Pk.Brand)
+                        Text(rule, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
                     }
-                    Icon(PkIcons.Next, null, tint = Pk.Ink, modifier = Modifier.size(18.dp))
                 }
             }
-        }
+            Gap(12.dp)
+            Text(
+                "Banks don't accept corrections on a cheque, except to the date. One mistake costs a fresh leaf.",
+                style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
+            )
 
-        Gap(24.dp)
-        Text("What Pakka checks", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-        Gap(8.dp)
-        listOf(
-            "Amount in words matches figures (RBI return reason)",
-            "Date present and not older than 3 months",
-            "Payee filled in, so no one else can write a name",
-            "Signature present (presence only, never authenticity)",
-            "In Fill mode: the paper matches what you said",
-            "Slips: every account digit, the amount, today's date, PAN above ₹50,000 cash",
-        ).forEach {
-            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-                Icon(PkIcons.Check, null, tint = Pk.Green, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = Pk.Ink)
+            SectionTitle("More")
+            Group {
+                GroupRow("Assisted mode", "For bank agents who serve many customers", onAssisted)
+                GroupDivider()
+                GroupRow("On-device AI lab", "Engines, speed and accuracy tests", onEval)
             }
+            Gap(28.dp)
         }
-        Gap(20.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Assisted mode · BC agents", PkIcons.Shield, modifier = Modifier.clickable(onClick = onAssisted))
-            Pill("On-device AI lab", modifier = Modifier.clickable(onClick = onEval))
-        }
-        Gap(16.dp)
-        Text(
-            "Corrections aren't accepted on CTS cheques except the date, so a mistake costs a fresh leaf. Pakka exists to catch it first.",
-            style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
-        )
-        Gap(16.dp)
     }
 }
 
+/** A cheque that fills itself in, in the order Pakka will ask. */
 @Composable
-private fun ActionCard(
-    dark: Boolean,
-    icon: ImageVector,
-    title: String,
-    body: String,
-    onClick: () -> Unit,
-    secondaryLabel: String? = null,
-    onSecondary: (() -> Unit)? = null,
-) {
-    val bg = if (dark) Pk.Ink else Pk.Card
-    val fg = if (dark) Color.White else Pk.Ink
-    val sub = if (dark) Color(0xFFB9C2D6) else Pk.InkSoft
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(bg)
-            .border(1.dp, if (dark) bg else Pk.Line, RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
-            .padding(20.dp),
+private fun HeroLeaf() {
+    val written = remember {
+        mapOf(
+            Field.DATE to LocalDate.now().format(DateTimeFormatter.ofPattern("ddMMyyyy")),
+            Field.PAYEE to "Ramesh Traders",
+            Field.WORDS to IndianAmountWords.forCheque(HERO_AMOUNT).removePrefix("Rupees "),
+            Field.FIGURES to "${IndianAmountWords.groupIndian(HERO_AMOUNT)}/-",
+        )
+    }
+    LiveLeaf(DocKind.CHEQUE, written, signed = true, staggerMillis = 260)
+}
+
+@Composable
+private fun ActionRow(hi: String, en: String, icon: ImageVector, primary: Boolean, onClick: () -> Unit) {
+    val fg = if (primary) Color.White else Pk.Ink
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (primary) Pk.Brand else Pk.Card)
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = if (primary) 16.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).background(if (dark) Pk.Green else Pk.Ink),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
-            Spacer(Modifier.width(14.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge, color = fg, modifier = Modifier.weight(1f))
-            Icon(PkIcons.Next, null, tint = fg)
+        Icon(icon, null, tint = if (primary) Color.White else Pk.Brand, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(hi, style = if (primary) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, color = fg)
+            Text(en, style = MaterialTheme.typography.bodyMedium, color = if (primary) Pk.OnBrandSoft else Pk.InkSoft)
         }
-        Gap(10.dp)
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = sub)
-        if (secondaryLabel != null && onSecondary != null) {
-            Gap(10.dp)
-            Text(
-                secondaryLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = Pk.Blue,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onSecondary).padding(vertical = 6.dp),
-            )
+        Icon(PkIcons.Chevron, null, tint = if (primary) Pk.OnBrandSoft else Pk.InkSoft)
+    }
+}
+
+/** The specimen itself, small, so people can see what they are about to check. */
+@Composable
+fun SampleTile(s: Sample, aspect: Float, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val thumb by produceState<ImageBitmap?>(null, s.asset) {
+        value = withContext(Dispatchers.IO) {
+            val half = BitmapFactory.Options().apply { inSampleSize = 4 }
+            runCatching { context.assets.open(s.asset).use { BitmapFactory.decodeStream(it, null, half) } }.getOrNull()?.asImageBitmap()
         }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.width(216.dp).clip(shape).clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().aspectRatio(aspect).clip(shape).background(Pk.Leaf).border(1.dp, Pk.Line, shape)) {
+            thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Gap(8.dp)
+        Text(s.label, style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+        Text(s.hint, style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+        Gap(4.dp)
     }
 }

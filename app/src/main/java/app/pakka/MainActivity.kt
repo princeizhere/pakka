@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -53,27 +58,46 @@ private fun PakkaApp(openEval: Boolean, vm: AppViewModel = viewModel()) {
 
     BackHandler(enabled = vm.screen != Screen.HOME) { vm.back() }
 
-    AnimatedContent(vm.screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { s ->
-        when (s) {
-            Screen.HOME -> HomeScreen(
-                onGuide = { vm.startGuide(DocKind.CHEQUE) },
-                onScan = { vm.setKind(DocKind.CHEQUE); scan() },
-                onCamera = { vm.openCameraCheck(DocKind.CHEQUE) },
-                onSample = { vm.check(ImageSource.FromAsset(it.asset, it.label), fromGuide = false, kind = DocKind.CHEQUE) },
-                onEval = { vm.open(Screen.EVAL) },
-                onSlips = { vm.open(Screen.SLIPS) },
-                onAssisted = { vm.open(Screen.ASSISTED) },
-            )
-            Screen.GUIDE_ASK -> GuideAskScreen(vm)
-            Screen.GUIDE_WRITE -> CameraScreen(vm, guideMode = true, onScanner = scan)
-            Screen.CAMERA_CHECK -> CameraScreen(vm, guideMode = false, onScanner = scan)
-            Screen.CHECKING -> CheckingScreen(vm)
-            Screen.RESULT -> ResultScreen(vm, onRescan = scan)
-            Screen.EVAL -> EvalScreen(vm)
-            Screen.SLIPS -> SlipsScreen(vm, onScan = scan,
-                onSample = { s, kind -> vm.check(ImageSource.FromAsset(s.asset, s.label), fromGuide = false, kind = kind) })
-            Screen.PROFILE -> ProfileScreen(vm)
-            Screen.ASSISTED -> AssistedScreen(vm, onScan = scan)
-        }
+    // Light status icons over the camera, dark ones over paper-coloured screens, whatever the system theme is.
+    val window = (context as? FragmentActivity)?.window
+    val onCamera = vm.screen == Screen.GUIDE_WRITE || vm.screen == Screen.CAMERA_CHECK
+    if (window != null) SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !onCamera
+    }
+
+    val saved = rememberSaveableStateHolder()
+    AnimatedContent(vm.screen, transitionSpec = { screenChange() }, label = "screen") { s ->
+        // Home and Slips keep their scroll position; the others start fresh each time.
+        if (s == Screen.HOME || s == Screen.SLIPS) saved.SaveableStateProvider(s) { ScreenContent(s, vm, scan) }
+        else ScreenContent(s, vm, scan)
+    }
+}
+
+/** A short rise and fade, so a new screen reads as the next sheet rather than a cut. */
+private fun screenChange() =
+    (fadeIn(tween(200, delayMillis = 40)) + slideInVertically(tween(240)) { it / 24 }) togetherWith fadeOut(tween(90))
+
+@Composable
+private fun ScreenContent(s: Screen, vm: AppViewModel, scan: () -> Unit) {
+    when (s) {
+        Screen.HOME -> HomeScreen(
+            onGuide = { vm.startGuide(DocKind.CHEQUE) },
+            onScan = { vm.setKind(DocKind.CHEQUE); scan() },
+            onCamera = { vm.openCameraCheck(DocKind.CHEQUE) },
+            onSample = { vm.check(ImageSource.FromAsset(it.asset, it.label), fromGuide = false, kind = DocKind.CHEQUE) },
+            onEval = { vm.open(Screen.EVAL) },
+            onSlips = { vm.open(Screen.SLIPS) },
+            onAssisted = { vm.open(Screen.ASSISTED) },
+        )
+        Screen.GUIDE_ASK -> GuideAskScreen(vm)
+        Screen.GUIDE_WRITE -> CameraScreen(vm, guideMode = true, onScanner = scan)
+        Screen.CAMERA_CHECK -> CameraScreen(vm, guideMode = false, onScanner = scan)
+        Screen.CHECKING -> CheckingScreen(vm)
+        Screen.RESULT -> ResultScreen(vm, onRescan = scan)
+        Screen.EVAL -> EvalScreen(vm)
+        Screen.SLIPS -> SlipsScreen(vm, onScan = scan,
+            onSample = { s, kind -> vm.check(ImageSource.FromAsset(s.asset, s.label), fromGuide = false, kind = kind) })
+        Screen.PROFILE -> ProfileScreen(vm)
+        Screen.ASSISTED -> AssistedScreen(vm, onScan = scan)
     }
 }

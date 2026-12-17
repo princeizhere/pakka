@@ -1,31 +1,25 @@
 package app.pakka.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,14 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import app.pakka.agent.CheckAgent
+import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.Finding
 import app.pakka.core.cheque.Severity
+import app.pakka.core.cheque.Verdict
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
@@ -50,31 +44,29 @@ import app.pakka.ui.theme.Pk
 fun CheckingScreen(vm: AppViewModel) {
     val steps by vm.tracer.steps.collectAsState()
     val running by vm.tracer.running.collectAsState()
-    Column(
-        Modifier.fillMaxSize().background(Pk.Mist).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        TopBar("Checking your ${vm.docKind.en.lowercase()}", "Every step runs on this phone", onBack = { vm.back() })
-        Column(Modifier.padding(20.dp)) {
-            if (vm.checkError == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)), color = Pk.Green, trackColor = Pk.Line)
-                Gap(20.dp)
-                SectionCard { TraceList(steps, running) }
-            } else {
-                SectionCard {
-                    Column {
-                        Text("Couldn't read this image", style = MaterialTheme.typography.titleLarge, color = Pk.Red)
-                        Gap(6.dp)
-                        Text(vm.checkError.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
-                        Gap(12.dp)
-                        Button(onClick = vm::back, colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink)) { Text("फिर से कोशिश करें · Try again") }
-                        TextButton(onClick = vm::home) { Text("Back to home") }
-                    }
-                }
-                Gap(16.dp)
-                SectionCard { TraceList(steps) }
+    val failed = vm.checkError
+    PkPage(
+        title = "Checking your ${vm.docKind.en.lowercase()}",
+        subtitle = "Every step runs on this phone",
+        onBack = { vm.back() },
+        bottom = if (failed == null) null else ({
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Home", vm::home, Modifier.weight(1f))
+                PrimaryButton("फिर से कोशिश करें", { vm.back() }, Modifier.weight(1.4f))
             }
+        }),
+    ) {
+        if (failed == null) {
+            val sweep = rememberInfiniteTransition(label = "sweep")
+            val x by sweep.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "x")
+            LiveLeaf(vm.docKind, emptyMap(), scan = { x })
+        } else {
+            Text("Couldn't check this picture", style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
+            Gap(8.dp)
+            Text(failed, style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
         }
+        Gap(20.dp)
+        TraceList(steps, if (failed == null) running else null)
     }
 }
 
@@ -82,138 +74,122 @@ fun CheckingScreen(vm: AppViewModel) {
 fun ResultScreen(vm: AppViewModel, onRescan: () -> Unit) {
     val r = vm.result ?: return
     val v = r.verdict
-    val worst = CheckAgent.worst(v)
-    val bannerColor = when {
-        v.errors.isNotEmpty() -> Pk.Red
-        v.warnings.isNotEmpty() -> Pk.Amber
-        else -> Pk.Green
-    }
-    Column(
-        Modifier.fillMaxSize().background(Pk.Mist).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        TopBar("Result", r.sourceLabel, onBack = { vm.back() }) {
-            IconButton(onClick = { vm.speaker.say(r.summaryHi, r.summaryEn) }) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.Ink) }
-        }
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            // Verdict banner
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bannerColor).padding(20.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SeverityBadge(if (worst == Severity.TIP) Severity.PASS else worst, 34.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        when {
-                            v.errors.isNotEmpty() -> "${v.errors.size} गड़बड़ी · ${v.errors.size} problem${if (v.errors.size > 1) "s" else ""}"
-                            v.warnings.isNotEmpty() -> "जाँच लें · Please check"
-                            else -> "पक्का! Ready to deposit"
-                        },
-                        style = MaterialTheme.typography.headlineMedium, color = Color.White,
-                    )
-                }
-                Gap(8.dp)
-                Text(r.summaryHi, style = MaterialTheme.typography.bodyLarge, color = Color.White)
-                Text(r.summaryEn, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-            }
-            Gap(16.dp)
-            AnnotatedCheque(r)
-            Gap(16.dp)
-
-            Text("Findings", style = MaterialTheme.typography.titleLarge, color = Pk.Ink)
-            Gap(8.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                v.findings.forEach { FindingCard(it) { vm.speaker.say(it.hi, it.en) } }
-            }
-
-            Gap(20.dp)
-            ReadValues(r)
-            Gap(20.dp)
-            AgentTraceCard(r)
-            Gap(20.dp)
+    val toFix = v.findings.filter { it.severity == Severity.ERROR || it.severity == Severity.WARNING }
+    val rest = v.findings - toFix.toSet()
+    PkPage(
+        title = "Result",
+        subtitle = r.sourceLabel,
+        onBack = { vm.back() },
+        trailing = { SpeakButton { vm.speaker.say(r.summaryHi, r.summaryEn) } },
+        bottom = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onRescan, modifier = Modifier.weight(1f).height(54.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink)) { Text("Check another") }
-                OutlinedButton(onClick = vm::home, modifier = Modifier.weight(1f).height(54.dp)) { Text("Home") }
+                SecondaryButton("Home", vm::home, Modifier.weight(1f))
+                PrimaryButton("Check another", onRescan, Modifier.weight(1.4f))
             }
-            Gap(24.dp)
-        }
-    }
-}
-
-@Composable
-private fun FindingCard(f: Finding, onSpeak: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Pk.tint(f.severity)).padding(14.dp),
-        verticalAlignment = Alignment.Top,
+        },
     ) {
-        SeverityBadge(f.severity, 26.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(f.field.en, style = MaterialTheme.typography.labelMedium, color = Pk.color(f.severity))
-            Text(f.hi, style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-            Gap(2.dp)
-            Text(f.en, style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+        Box {
+            AnnotatedPaper(r, Modifier.padding(bottom = 34.dp))
+            VerdictStamp(CheckAgent.worst(v), Modifier.align(Alignment.BottomStart).offset(x = 14.dp))
         }
-        IconButton(onClick = onSpeak) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.Ink, modifier = Modifier.size(20.dp)) }
+        Gap(14.dp)
+        val (hi, en) = headline(v, r.kind)
+        Text(hi, style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
+        Text(en, style = MaterialTheme.typography.bodyLarge, color = Pk.InkSoft)
+
+        if (toFix.isNotEmpty()) {
+            Gap(18.dp)
+            Findings(toFix, prominent = true) { vm.speaker.say(it.hi, it.en) }
+        }
+        if (rest.isNotEmpty()) {
+            if (toFix.isNotEmpty()) SectionTitle("ये ठीक हैं", "These are fine") else Gap(18.dp)
+            Findings(rest, prominent = false) { vm.speaker.say(it.hi, it.en) }
+        }
+        SectionTitle("How it was checked")
+        Evidence(r)
     }
 }
 
+private fun headline(v: Verdict, kind: DocKind): Pair<String, String> {
+    val n = v.errors.size
+    return when {
+        n > 0 -> "$n गड़बड़ी मिली" to "$n problem${if (n > 1) "s" else ""} found. Don't hand it over yet."
+        v.warnings.isNotEmpty() -> "एक बार जाँच लें" to "Please check this before you hand it over."
+        else -> "${kind.hi} पक्का है" to "Ready for the bank."
+    }
+}
+
+/**
+ * The closing danda is dropped on screen: right after an amount it reads as another digit
+ * ("₹47,850।" looks like 47,8501). The spoken text keeps it.
+ */
 @Composable
-private fun ReadValues(r: CheckAgent.Result) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    SectionCard {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("What Pakka read", style = MaterialTheme.typography.titleMedium, color = Pk.Ink, modifier = Modifier.weight(1f))
-                TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show") }
-            }
-            if (open) {
-                val byField = r.words.groupBy { it.field }
-                r.kind.fields.filter { it != Field.SIGNATURE }.forEach { f ->
-                    Gap(6.dp)
-                    Text(f.en, style = MaterialTheme.typography.labelMedium, color = Pk.InkSoft)
-                    Text(
-                        byField[f]?.joinToString(" ") { it.text }?.ifBlank { null } ?: "(nothing read)",
-                        style = MaterialTheme.typography.bodyLarge, color = Pk.Ink,
-                    )
+private fun Findings(list: List<Finding>, prominent: Boolean, onSpeak: (Finding) -> Unit) {
+    Group {
+        list.forEachIndexed { i, f ->
+            if (i > 0) GroupDivider(inset = 52.dp)
+            Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = if (prominent) 4.dp else 16.dp), verticalAlignment = Alignment.Top) {
+                Icon(severityIcon(f.severity), f.severity.name.lowercase(), tint = Pk.color(f.severity), modifier = Modifier.padding(top = 1.dp).size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    if (prominent) BilingualLabel(f.field.hi, f.field.en, Pk.color(f.severity))
+                    Text(f.hi.removeSuffix("।"), style = if (prominent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = Pk.Ink)
+                    if (prominent) Gap(3.dp)
+                    Text(f.en, style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
                 }
-                Gap(6.dp)
-                Text("Parsed: figures ₹${r.verdict.figuresValue ?: "-"} · words ₹${r.verdict.wordsValue ?: "-"} · date ${r.verdict.date ?: "-"}",
-                    style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+                if (prominent) SpeakButton { onSpeak(f) }
             }
         }
     }
 }
 
 @Composable
-private fun AgentTraceCard(r: CheckAgent.Result) {
-    SectionCard {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(PkIcons.Shield, null, tint = Pk.Green, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Agent trace · on-device", style = MaterialTheme.typography.titleMedium, color = Pk.Ink, modifier = Modifier.weight(1f))
-                Text("${r.totalMillis} ms", style = MaterialTheme.typography.titleMedium, color = Pk.Ink, fontWeight = FontWeight.Black)
-            }
-            Gap(12.dp)
-            TraceList(r.steps)
-            Gap(14.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Vital("Network", r.networkBytes?.let { formatBytes(it) } ?: "n/a", Modifier.weight(1f))
-                Vital("Battery temp", r.vitalsAfter.batteryTempC?.let { "%.1f°C".format(it) } ?: "n/a", Modifier.weight(1f))
-                Vital("Thermal", r.vitalsAfter.thermal, Modifier.weight(1f))
-            }
+private fun SpeakButton(onClick: () -> Unit) =
+    IconButton(onClick = onClick) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.InkSoft, modifier = Modifier.size(22.dp)) }
+
+/** For anyone who wants proof: what was read, every step with its real time, and what left the phone. */
+@Composable
+private fun Evidence(r: CheckAgent.Result) {
+    Group {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Figure("${r.totalMillis} ms", "on this phone", Modifier.weight(1f))
+            Figure(r.networkBytes?.let { formatBytes(it) } ?: "n/a", "sent or received", Modifier.weight(1.1f))
+            Figure(r.vitalsAfter.batteryTempC?.let { "%.1f°C".format(it) } ?: "n/a", "battery, ${r.vitalsAfter.thermal.lowercase()}", Modifier.weight(1.1f))
         }
+        GroupDivider()
+        Fold("What Pakka read") {
+            val byField = r.words.groupBy { it.field }
+            r.kind.fields.filter { it != Field.SIGNATURE }.forEach { f ->
+                Text(f.en, style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft)
+                Text(
+                    byField[f]?.joinToString(" ") { it.text }?.ifBlank { null } ?: "(nothing read)",
+                    style = MaterialTheme.typography.bodyLarge, color = Pk.Ink,
+                )
+                Gap(8.dp)
+            }
+            Text(
+                "Understood as: figures ₹${r.verdict.figuresValue ?: "-"}, words ₹${r.verdict.wordsValue ?: "-"}, date ${r.verdict.date ?: "-"}",
+                style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
+            )
+        }
+        GroupDivider()
+        Fold("Agent trace, ${r.steps.size} steps") { TraceList(r.steps) }
     }
 }
 
 @Composable
-private fun Vital(label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Pk.Mist).padding(10.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Pk.InkSoft)
-        Text(value, style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-    }
+private fun Figure(value: String, label: String, modifier: Modifier) = Column(modifier) {
+    Text(value, style = MaterialTheme.typography.titleLarge, color = Pk.Ink)
+    Text(label, style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft)
+}
+
+@Composable
+private fun Fold(title: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    GroupRow(title, onClick = { open = !open }, trailing = {
+        Icon(PkIcons.Expand, if (open) "Hide" else "Show", tint = Pk.InkSoft, modifier = Modifier.size(22.dp).rotate(if (open) 180f else 0f))
+    })
+    if (open) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { content() }
 }
 
 private fun formatBytes(b: Long) = when {

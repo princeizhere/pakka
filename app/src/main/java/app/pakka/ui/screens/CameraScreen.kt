@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,13 +42,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,14 +66,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -90,6 +89,8 @@ import app.pakka.core.geometry.Homography
 import app.pakka.core.geometry.Pt
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
+import app.pakka.ui.WriteItem
+import app.pakka.ui.theme.Handwriting
 import app.pakka.ui.theme.Pk
 import app.pakka.vision.ImageSource
 import app.pakka.vision.PaperTracker
@@ -98,6 +99,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private const val MAX_CAPTURE_PIXELS = 13_000_000L
+private const val FRAME_RADIUS = 24f
 
 /** The cheque-shaped frame inside the preview, in view pixels. */
 private fun frameFor(view: IntSize, aspect: Float): Rect {
@@ -154,23 +156,19 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                     Modifier.align(Alignment.Center).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        "कैमरा की अनुमति चाहिए · Camera permission is needed to guide you on the paper.",
-                        color = Color.White, style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Gap(14.dp)
-                    Button(onClick = {
+                    Text("कैमरा की अनुमति चाहिए", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                    Text("Pakka needs the camera to see the paper. Photos stay on this phone.",
+                        color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                    Gap(18.dp)
+                    PrimaryButton(if (blocked) "Open settings" else "Allow camera", onClick = {
                         if (blocked) {
                             context.startActivity(
                                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         } else ask.launch(Manifest.permission.CAMERA)
-                    }) { Text(if (blocked) "Open settings" else "Allow camera") }
-                    Gap(8.dp)
-                    OutlinedButton(onClick = onScanner, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                        Text("Use document scanner instead")
-                    }
+                    })
+                    QuietButton("Use document scanner instead", onScanner, color = Color.White)
                 }
             }
             Row(
@@ -179,65 +177,65 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
             ) {
                 IconButton(onClick = { vm.back() }) { Icon(PkIcons.Back, "Back", tint = Color.White) }
                 Text(
-                    if (guideMode) "Fit the ${kind.en.lowercase()} in the frame" else "Fit the filled ${kind.en.lowercase()} in the frame",
+                    if (granted) "Fit the ${kind.en.lowercase()} in the frame" else "",
                     color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(
+                if (granted) IconButton(
                     onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                ) { Text(if (torch) "Torch on" else "Torch") }
+                    modifier = Modifier.clip(CircleShape).background(if (torch) Color.White else Color.Transparent),
+                ) { Icon(PkIcons.Torch, if (torch) "Turn torch off" else "Turn torch on", tint = if (torch) Pk.Ink else Color.White) }
             }
         }
 
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(Pk.Card)
-                .navigationBarsPadding()
-                .padding(18.dp),
+        // Nothing to write or capture until there is a picture.
+        if (granted) Column(
+            Modifier.fillMaxWidth().background(Pk.Card).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            if (guideMode) {
-                val item = items[active]
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${active + 1}/${items.size} · ${item.field.hi} · ${item.field.en}",
-                        style = MaterialTheme.typography.labelMedium, color = Pk.Blue, modifier = Modifier.weight(1f))
-                    IconButton(onClick = vm::speakActive) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.Ink) }
-                }
-                Text(item.text, style = MaterialTheme.typography.headlineMedium, color = Pk.Ink)
-                Text(item.hi, style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
-                Gap(12.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { vm.moveField(-1) }, enabled = active > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Back") }
-                    if (active < items.lastIndex) {
-                        Button(onClick = { vm.moveField(1) }, modifier = Modifier.weight(1f).height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink)) { Text("Written · Next") }
-                    }
-                }
-                if (active == items.lastIndex) Gap(10.dp)
-            }
-            if (!guideMode || active == items.lastIndex || !granted) {
+            if (guideMode) WriteStep(vm, items, active)
+            val lastStep = active == items.lastIndex
+            if (!guideMode || lastStep) {
                 if (!guideMode) {
-                    Text("Hold steady, fill the frame, avoid glare.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
-                    Gap(10.dp)
-                }
+                    Text("Hold steady, and avoid glare on the paper.", style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
+                    Gap(12.dp)
+                } else if (lastStep) Gap(10.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
+                    PrimaryButton(
+                        if (busy) "Hold still…" else "Check my ${if (kind.isSlip) "slip" else "cheque"}",
                         onClick = {
-                            val c = capture ?: return@Button
+                            val c = capture ?: return@PrimaryButton
                             busy = true
                             takeFramed(c, viewSize, kind.aspect, tracker.lastQuad,
                                 onBitmap = { bmp -> busy = false; vm.check(ImageSource.FromBitmap(bmp), fromGuide = guideMode) },
                                 onError = { busy = false; error = it })
                         },
-                        enabled = capture != null && !busy,
-                        modifier = Modifier.weight(1f).height(54.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Pk.Green),
-                    ) { Icon(PkIcons.Camera, null); Spacer(Modifier.width(8.dp)); Text(if (busy) "Capturing…" else "Check my cheque") }
-                    OutlinedButton(onClick = onScanner, modifier = Modifier.height(54.dp)) { Icon(PkIcons.Scan, "Use document scanner") }
+                        modifier = Modifier.weight(1f), icon = PkIcons.Camera, enabled = capture != null && !busy,
+                    )
+                    SecondaryButton("Scan", onScanner, icon = PkIcons.Scan)
                 }
             }
-            error?.let { Text(it, color = Pk.Red, style = MaterialTheme.typography.bodyMedium) }
+            error?.let { Gap(8.dp); Text(it, color = Pk.Red, style = MaterialTheme.typography.bodyMedium) }
         }
+    }
+}
+
+/** What to write in the highlighted box, shown as it should look on the paper. */
+@Composable
+private fun WriteStep(vm: AppViewModel, items: List<WriteItem>, active: Int) {
+    val item = items[active]
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            BilingualLabel(item.field.hi, item.field.en, Pk.Ink, MaterialTheme.typography.titleMedium)
+            Text("${active + 1} of ${items.size}", style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft)
+        }
+        IconButton(onClick = vm::speakActive) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.InkSoft) }
+    }
+    Text(item.text, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = Handwriting), color = Pk.Pen)
+    Gap(4.dp)
+    Text(item.hi.substringBefore(": "), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+    Gap(14.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryButton("Back", { vm.moveField(-1) }, Modifier.weight(1f), enabled = active > 0)
+        if (active < items.lastIndex) PrimaryButton("Written, next", { vm.moveField(1) }, Modifier.weight(1.4f))
     }
 }
 
@@ -321,32 +319,47 @@ private fun GuideOverlay(
     }
     Canvas(Modifier.fillMaxSize()) {
         val f = frameFor(view, kind.aspect)
-        val hole = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(f, CornerRadius(24f))) }
-        clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.55f)) }
-        drawRoundRect(Color.White, Offset(f.left, f.top), f.size, CornerRadius(24f), style = Stroke(4f))
+        val hole = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(f, CornerRadius(FRAME_RADIUS))) }
+        clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.5f)) }
+        drawCornerMarks(f)
 
         items.forEachIndexed { i, (field, text) ->
             val r = kind.regions.getValue(field)
             val tl = Offset(f.left + r.left * f.width, f.top + r.top * f.height)
             val sz = Size((r.right - r.left) * f.width, (r.bottom - r.top) * f.height)
             if (i == active) {
-                drawRoundRect(Pk.Blue.copy(alpha = 0.22f * glow), tl, sz, CornerRadius(12f))
-                drawRoundRect(Pk.Blue, tl, sz, CornerRadius(12f), style = Stroke(6f))
+                drawRoundRect(Pk.Pen.copy(alpha = 0.22f * glow), tl, sz, CornerRadius(12f))
+                drawRoundRect(Pk.Pen, tl, sz, CornerRadius(12f), style = Stroke(6f))
                 val fontPx = max(14f, min(sz.height * 0.42f, 40f))
                 val layout = measurer.measure(
-                    text, TextStyle(color = Pk.Blue, fontSize = (fontPx / density).sp, fontWeight = FontWeight.Bold),
+                    text, TextStyle(color = Pk.Pen, fontSize = (fontPx * 1.2f / density).sp, fontFamily = Handwriting),
                     constraints = Constraints(maxWidth = sz.width.toInt().coerceAtLeast(1)),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val bg = Size(layout.size.width + 16f, layout.size.height + 8f)
                 val at = Offset(tl.x + 4f, tl.y + (sz.height - bg.height) / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.9f), at, bg, CornerRadius(8f))
+                drawRoundRect(Color.White.copy(alpha = 0.94f), at, bg, CornerRadius(8f))
                 drawText(layout, topLeft = Offset(at.x + 8f, at.y + 4f))
             } else if (items.isNotEmpty()) {
                 drawRoundRect(Color.White.copy(alpha = 0.55f), tl, sz, CornerRadius(12f), style = Stroke(2f))
             }
         }
     }
+}
+
+/** Four corner marks: enough to line the paper up, without a box competing with the paper's own edge. */
+private fun DrawScope.drawCornerMarks(f: Rect) {
+    val arm = f.height * 0.16f
+    val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+    listOf(Triple(f.left, f.top, 1f to 1f), Triple(f.right, f.top, -1f to 1f), Triple(f.right, f.bottom, -1f to -1f), Triple(f.left, f.bottom, 1f to -1f))
+        .forEach { (x, y, dir) ->
+            val (dx, dy) = dir
+            val mark = Path().apply {
+                moveTo(x, y + dy * arm); lineTo(x, y + dy * FRAME_RADIUS)
+                quadraticTo(x, y, x + dx * FRAME_RADIUS, y); lineTo(x + dx * arm, y)
+            }
+            drawPath(mark, Color.White, style = stroke)
+        }
 }
 
 /**
@@ -381,25 +394,25 @@ private fun PaperOverlay(
         }
         val paper = poly(app.pakka.core.cheque.NRect(0f, 0f, 1f, 1f))
         clipPath(paper, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.45f)) }
-        drawPath(paper, Pk.Green, style = Stroke(5f))
+        drawPath(paper, Pk.LeafPrint, style = Stroke(5f))
         items.forEachIndexed { i, (field, text) ->
             val r = kind.regions.getValue(field)
             val path = poly(r)
             if (i == active) {
-                drawPath(path, Pk.Blue.copy(alpha = 0.22f * glow))
-                drawPath(path, Pk.Blue, style = Stroke(6f))
+                drawPath(path, Pk.Pen.copy(alpha = 0.22f * glow))
+                drawPath(path, Pk.Pen, style = Stroke(6f))
                 val tl = h.map(r.left.toDouble(), r.top.toDouble()); val bl = h.map(r.left.toDouble(), r.bottom.toDouble())
                 val tr = h.map(r.right.toDouble(), r.top.toDouble())
                 val boxH = tl.dist(bl).toFloat(); val boxW = tl.dist(tr).toFloat()
                 val fontPx = max(14f, min(boxH * 0.42f, 40f))
                 val layout = measurer.measure(
-                    text, TextStyle(color = Pk.Blue, fontSize = (fontPx / density).sp, fontWeight = FontWeight.Bold),
+                    text, TextStyle(color = Pk.Pen, fontSize = (fontPx * 1.2f / density).sp, fontFamily = Handwriting),
                     constraints = Constraints(maxWidth = boxW.toInt().coerceAtLeast(1)),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val bg = Size(layout.size.width + 16f, layout.size.height + 8f)
                 val at = Offset(tl.x.toFloat() + 4f, ((tl.y + bl.y) / 2).toFloat() - bg.height / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.9f), at, bg, CornerRadius(8f))
+                drawRoundRect(Color.White.copy(alpha = 0.94f), at, bg, CornerRadius(8f))
                 drawText(layout, topLeft = Offset(at.x + 8f, at.y + 4f))
             } else if (items.isNotEmpty()) {
                 drawPath(path, Color.White.copy(alpha = 0.6f), style = Stroke(2f))
@@ -411,15 +424,23 @@ private fun PaperOverlay(
 /** Live tracking status: what's locked, how, and what it costs (the numbers HackTracker sees). */
 @Composable
 private fun TrackChip(t: PaperTracker.Track?, modifier: Modifier) {
-    val text = when {
-        t == null -> "Starting tracker…"
-        t.quad == null -> "Looking for the paper · using the frame"
-        else -> "Paper locked · " + (if (t.source == PaperTracker.Source.FEATURES) "features" else "edges")
-    } + (t?.let { " · %.0f fps · %d ms".format(it.fps, it.frameMs) + (it.cpuPercent?.let { c -> " · CPU %.0f%%".format(c) } ?: "") } ?: "")
-    Text(
-        text, color = Color.White, style = MaterialTheme.typography.labelMedium,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    val locked = t?.quad != null
+    val status = when {
+        t == null -> "Starting…"
+        !locked -> "Looking for the paper"
+        else -> "Paper locked"
+    }
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(status, color = if (locked) Pk.LeafPrint else Color.White, style = MaterialTheme.typography.labelLarge)
+        if (t != null) Text(
+            (if (locked) (if (t.source == PaperTracker.Source.FEATURES) "by features, " else "by edges, ") else "") +
+                "%.0f fps, %d ms".format(t.fps, t.frameMs) + (t.cpuPercent?.let { ", CPU %.0f%%".format(it) } ?: ""),
+            color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 private val captureExecutor = Executors.newSingleThreadExecutor()

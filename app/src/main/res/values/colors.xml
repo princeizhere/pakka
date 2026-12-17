@@ -1,4 +1,4 @@
 <resources>
-    <color name="paper">#FFF6F1E7</color>
-    <color name="ink">#FF0F1B33</color>
+    <color name="ground">#FFF3F6F4</color>
+    <color name="brand">#FF0B4A3C</color>
 </resources>

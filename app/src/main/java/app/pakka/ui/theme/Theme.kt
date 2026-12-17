@@ -5,66 +5,92 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import app.pakka.R
 import app.pakka.core.cheque.Severity
 
+/**
+ * Pakka's colours come from the paper it checks: the pale green of cheque security print, the deep
+ * green of bank stationery, and pen blue, which is used only for what is (or should be) handwritten.
+ */
 object Pk {
-    val Ink = Color(0xFF0F1B33)
-    val InkSoft = Color(0xFF4A5670)
-    val Line = Color(0xFFE2E6EE)
-    val Mist = Color(0xFFF3F5F9)
+    val Ink = Color(0xFF14231F)
+    val InkSoft = Color(0xFF53625D)
+    val Line = Color(0xFFDCE4E0)
+    val Ground = Color(0xFFF3F6F4)
     val Card = Color.White
-    val Paper = Color(0xFFF6F1E7)
-    val Green = Color(0xFF0E9F6E)
-    val GreenTint = Color(0xFFE3F6EE)
-    val Red = Color(0xFFD92D20)
-    val RedTint = Color(0xFFFDECEA)
-    val Amber = Color(0xFFDB8B00)
-    val AmberTint = Color(0xFFFFF4DB)
-    val Blue = Color(0xFF2457F5)
-    val BlueTint = Color(0xFFE6EDFF)
+    val Leaf = Color(0xFFE6F0EB)
+    val LeafPrint = Color(0xFF9CC4B3)
+
+    val Brand = Color(0xFF0B4A3C)
+    val OnBrandSoft = Color(0xFFB5D3C8)
+    val Pen = Color(0xFF1D3F9E)
+
+    val Pass = Color(0xFF17795A)
+    val Amber = Color(0xFF8F5B00)
+    val Red = Color(0xFFB3261E)
 
     fun color(s: Severity?) = when (s) {
         Severity.ERROR -> Red
         Severity.WARNING -> Amber
-        Severity.TIP -> Blue
-        Severity.PASS -> Green
+        Severity.TIP -> Pen
+        Severity.PASS -> Pass
         null -> InkSoft
-    }
-
-    fun tint(s: Severity?) = when (s) {
-        Severity.ERROR -> RedTint
-        Severity.WARNING -> AmberTint
-        Severity.TIP -> BlueTint
-        Severity.PASS -> GreenTint
-        null -> Mist
     }
 }
 
+/**
+ * Anek: one Indian family drawn for Devanagari and Latin together, so mixed lines sit evenly.
+ * The bundled file has rebalanced vertical metrics (tools/balance_font.py).
+ */
+@OptIn(ExperimentalTextApi::class)
+private fun anek(weight: Int, width: Float = 100f) = Font(
+    R.font.anek, FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width)),
+)
+
+val Anek = FontFamily(anek(400), anek(500), anek(600))
+private val AnekDisplay = FontFamily(anek(600, width = 88f))
+
+/** Only for text that stands for handwriting on paper. */
+val Handwriting = FontFamily(Font(R.font.kalam))
+
+private val Centred = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, family: FontFamily = Anek) =
+    TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, lineHeightStyle = Centred)
+
 private val type = Typography(
-    displayLarge = TextStyle(fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
-    headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+    displayLarge = text(38, 44, FontWeight.SemiBold, AnekDisplay),
+    headlineLarge = text(30, 38, FontWeight.SemiBold, AnekDisplay),
+    headlineMedium = text(24, 31, FontWeight.SemiBold, AnekDisplay),
+    titleLarge = text(19, 26, FontWeight.SemiBold),
+    titleMedium = text(17, 24, FontWeight.Medium),
+    bodyLarge = text(16, 24),
+    bodyMedium = text(15, 21),
+    bodySmall = text(13, 18),
+    labelLarge = text(16, 22, FontWeight.Medium),
+    labelMedium = text(13, 18, FontWeight.Medium),
 )
 
 @Composable
 fun PakkaTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Pk.Ink,
+            primary = Pk.Brand,
             onPrimary = Color.White,
-            secondary = Pk.Green,
-            background = Pk.Mist,
+            secondary = Pk.Pass,
+            background = Pk.Ground,
             surface = Pk.Card,
             onSurface = Pk.Ink,
+            onSurfaceVariant = Pk.InkSoft,
             onBackground = Pk.Ink,
             error = Pk.Red,
             outline = Pk.Line,
