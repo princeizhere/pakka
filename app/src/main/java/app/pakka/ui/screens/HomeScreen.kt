@@ -83,7 +83,7 @@ fun HomeScreen(
     onAssisted: () -> Unit = {},
 ) {
     Column(
-        Modifier.fillMaxSize().background(Pk.Ground).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(),
+        Modifier.fillMaxSize().background(Pk.Ground).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)) {

@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -80,7 +81,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -330,21 +330,29 @@ private fun GuideOverlay(
             if (i == active) {
                 drawRoundRect(Pk.Pen.copy(alpha = 0.22f * glow), tl, sz, CornerRadius(12f))
                 drawRoundRect(Pk.Pen, tl, sz, CornerRadius(12f), style = Stroke(6f))
-                val fontPx = max(14f, min(sz.height * 0.42f, 40f))
-                val layout = measurer.measure(
-                    text, TextStyle(color = Pk.Pen, fontSize = (fontPx * 1.2f / density).sp, fontFamily = Handwriting),
-                    constraints = Constraints(maxWidth = sz.width.toInt().coerceAtLeast(1)),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                val bg = Size(layout.size.width + 16f, layout.size.height + 8f)
-                val at = Offset(tl.x + 4f, tl.y + (sz.height - bg.height) / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.94f), at, bg, CornerRadius(8f))
-                drawText(layout, topLeft = Offset(at.x + 8f, at.y + 4f))
+                drawGuideText(measurer, text, tl, sz)
             } else if (items.isNotEmpty()) {
                 drawRoundRect(Color.White.copy(alpha = 0.55f), tl, sz, CornerRadius(12f), style = Stroke(2f))
             }
         }
     }
+}
+
+/** The words to copy, in pen blue on a white strip, scaled so that even two lines stay inside their box. */
+private fun DrawScope.drawGuideText(measurer: TextMeasurer, text: String, topLeft: Offset, box: Size) {
+    val padX = 8f
+    fun lay(px: Float) = measurer.measure(
+        text, TextStyle(color = Pk.Pen, fontFamily = Handwriting, fontSize = px.toSp(), lineHeight = (px * 1.15f).toSp()),
+        constraints = Constraints(maxWidth = (box.width - 3 * padX).toInt().coerceAtLeast(1)),
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    var px = min(box.height * 0.62f, 48f)
+    var layout = lay(px)
+    while (px > 14f && (layout.size.height > box.height || layout.hasVisualOverflow)) { px *= 0.9f; layout = lay(px) }
+    val strip = Size(layout.size.width + 2 * padX, min(layout.size.height.toFloat(), box.height))
+    val at = Offset(topLeft.x + 4f, topLeft.y + (box.height - strip.height) / 2)
+    drawRoundRect(Color.White.copy(alpha = 0.94f), at, strip, CornerRadius(8f))
+    drawText(layout, topLeft = Offset(at.x + padX, topLeft.y + (box.height - layout.size.height) / 2))
 }
 
 /** Four corner marks: enough to line the paper up, without a box competing with the paper's own edge. */
@@ -376,7 +384,7 @@ private fun PaperOverlay(
     items: List<Pair<app.pakka.core.cheque.Field, String>>,
     active: Int,
     glow: Float,
-    measurer: androidx.compose.ui.text.TextMeasurer,
+    measurer: TextMeasurer,
 ) {
     Canvas(Modifier.fillMaxSize()) {
         val vw = view.width.toDouble(); val vh = view.height.toDouble()
@@ -404,16 +412,7 @@ private fun PaperOverlay(
                 val tl = h.map(r.left.toDouble(), r.top.toDouble()); val bl = h.map(r.left.toDouble(), r.bottom.toDouble())
                 val tr = h.map(r.right.toDouble(), r.top.toDouble())
                 val boxH = tl.dist(bl).toFloat(); val boxW = tl.dist(tr).toFloat()
-                val fontPx = max(14f, min(boxH * 0.42f, 40f))
-                val layout = measurer.measure(
-                    text, TextStyle(color = Pk.Pen, fontSize = (fontPx * 1.2f / density).sp, fontFamily = Handwriting),
-                    constraints = Constraints(maxWidth = boxW.toInt().coerceAtLeast(1)),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                val bg = Size(layout.size.width + 16f, layout.size.height + 8f)
-                val at = Offset(tl.x.toFloat() + 4f, ((tl.y + bl.y) / 2).toFloat() - bg.height / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.94f), at, bg, CornerRadius(8f))
-                drawText(layout, topLeft = Offset(at.x + 8f, at.y + 4f))
+                drawGuideText(measurer, text, Offset(tl.x.toFloat(), ((tl.y + bl.y) / 2).toFloat() - boxH / 2), Size(boxW, boxH))
             } else if (items.isNotEmpty()) {
                 drawPath(path, Color.White.copy(alpha = 0.6f), style = Stroke(2f))
             }

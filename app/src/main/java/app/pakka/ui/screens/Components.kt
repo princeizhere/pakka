@@ -292,7 +292,8 @@ fun TraceList(steps: List<TraceStep>, running: String? = null) {
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.bodyLarge, color = if (s.ok) Pk.Ink else Pk.Red)
                     Text(
-                        s.tool + if (s.detail.isNotBlank()) "\n${s.detail}" else "",
+                        // Anek sets the middle dot tight against the next word; a comma reads better.
+                        listOf(s.tool, s.detail).filter { it.isNotBlank() }.joinToString("\n").replace(" · ", ", "),
                         style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft,
                     )
                 }

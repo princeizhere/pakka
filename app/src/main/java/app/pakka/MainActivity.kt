@@ -40,6 +40,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false   // the page colour runs behind the system buttons
         // adb shell am start -n app.pakka/.MainActivity --ez eval true  → opens the evaluation screen
         val openEval = intent?.getBooleanExtra("eval", false) == true
         setContent { PakkaTheme { PakkaApp(openEval = openEval) } }
