@@ -57,9 +57,23 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 | P4: Fill and Check on both slip types; Keystore + biometric unlock | — | pending |
 | P5: benchmark, GPU vs CPU vs NPU, same words-line task (On-device AI lab → eval/benchmark.md) | — | pending |
 
+## Emulator checks
+
+`./gradlew :app:connectedStandardDebugAndroidTest` runs 9 tests. Last run: 17 Dec 2026, Android 15 x86_64
+emulator, all passing. The images are generated specimens with handwriting fonts, so this shows the pipeline
+works end to end. It says nothing about accuracy on real handwriting or speed on a phone.
+
+| Test | Result |
+|---|---|
+| Correct cheque, mismatch, stale and unsigned, deposit slip, swapped account digits | right verdict on 5 of 5 |
+| Tracking a tilted cheque: largest corner error, as a share of cheque width | 0.61% |
+| Same, with a hand over one corner | 0.61% |
+| Same, while the cheque moves across 9 frames | 3.93% at worst |
+| Tilted photo, flattened and checked | amount, date and verdict correct |
+
 ## Host-side checks (no device)
 
-`./gradlew :app:testStandardDebugUnitTest` (65 tests) covers the amount parsers, cheque and slip
+`./gradlew :app:testStandardDebugUnitTest` (70 tests) covers the amount parsers, cheque and slip
 rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
 audit chain and scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.
