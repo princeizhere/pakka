@@ -1,16 +1,20 @@
 package app.pakka
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.pakka.agent.CheckAgent
 import app.pakka.agent.Tracer
 import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.DocumentNotVisibleException
 import app.pakka.core.slip.Profile
 import app.pakka.vision.ChequeReader
 import app.pakka.vision.ImageSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,5 +63,17 @@ class SamplePipelineTest {
     @Test fun swappedAccountDigitsAreCaught() {
         val r = check("withdrawal_wrong_digit.jpg", DocKind.WITHDRAWAL_SLIP, Profile("Ramesh Kumar", "30124567890"))
         assertTrue("${r.codes()} ${r.reading.accountText}", "ACCOUNT_NEAR_MISS" in r.codes())
+    }
+
+    @Test fun emptyFrameGetsNoVerdict() {
+        val blank = Bitmap.createBitmap(1600, 727, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+        val reader = ChequeReader()
+        try {
+            assertThrows(DocumentNotVisibleException::class.java) {
+                runBlocking { CheckAgent(context, reader).run(ImageSource.FromBitmap(blank), null, Tracer(), today) }
+            }
+        } finally {
+            reader.close()
+        }
     }
 }

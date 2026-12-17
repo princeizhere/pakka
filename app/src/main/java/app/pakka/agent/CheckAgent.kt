@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import app.pakka.core.amount.WordsFusion
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.DocumentNotVisibleException
 import app.pakka.core.slip.Profile
 import app.pakka.core.slip.SlipRules
 import app.pakka.core.cheque.Field
@@ -53,6 +54,7 @@ class CheckAgent(
                 vitalsAfter.appNetworkBytes - vitalsBefore.appNetworkBytes else null
     }
 
+    /** @throws DocumentNotVisibleException if the picture shows no [kind] to judge. */
     suspend fun run(
         source: ImageSource,
         expected: Expected?,
@@ -67,6 +69,7 @@ class CheckAgent(
             source.load(context)
         }
         val read = reader.read(image, tracer, kind)
+        if (!read.documentVisible) throw DocumentNotVisibleException(kind)
         val reading = secondRead(read, tracer)
 
         tracer.step("Parse amount in words", "Fuzzy Indian-numbering parser", { f ->
@@ -109,7 +112,7 @@ class CheckAgent(
             sourceLabel = when (source) {
                 is ImageSource.FromAsset -> "Sample: ${source.label}"
                 is ImageSource.FromBitmap -> "Camera"
-                is ImageSource.FromUri -> "Scanned cheque"
+                is ImageSource.FromUri -> "Scanned ${kind.en.lowercase()}"
                 is ImageSource.FromFile -> "Test set: ${source.file.name}"
             },
             summaryHi = hi,

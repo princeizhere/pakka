@@ -18,6 +18,7 @@ import app.pakka.core.amount.HindiNumberParser
 import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.audit.AuditChain
 import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.DocumentNotVisibleException
 import app.pakka.core.cheque.Expected
 import app.pakka.core.cheque.Field
 import app.pakka.core.slip.AccountCheck
@@ -425,6 +426,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 speaker.say(r.summaryHi, r.summaryEn)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: DocumentNotVisibleException) {
+                val en = "Can't see a ${e.kind.en.lowercase()} in this picture. Fill the frame with it, in good light, and try again."
+                val seen = if (e.kind.isSlip) "रही" else "रहा"   // पर्ची is feminine, चेक masculine
+                val hi = "${e.kind.hi} साफ़ नज़र नहीं आ $seen है। रोशनी में, पूरे फ़्रेम में रखकर फिर से कोशिश करें।"
+                checkError = "$hi\n$en"
+                speaker.say(hi, en)
             } catch (e: OutOfMemoryError) {
                 checkError = "This photo is too large for the phone's memory. Try the document scanner or a smaller photo."
             } catch (e: Throwable) {

@@ -80,8 +80,8 @@ object SlipRules {
                 date = d.date
                 out += if (d.date == today) Finding("DATE_OK", Field.DATE, Severity.PASS, "Dated today.", "आज की तारीख है।")
                 else Finding("SLIP_DATE_NOT_TODAY", Field.DATE, Severity.WARNING,
-                    "The slip is dated ${d.date}, not today. Banks expect the date you hand it in.",
-                    "पर्ची पर ${d.date} लिखा है, आज की तारीख नहीं। बैंक जमा करने वाले दिन की तारीख चाहता है।")
+                    "The slip is dated ${d.date.format(ChequeRules.DATE_FMT)}, not today. Banks expect the date you hand it in.",
+                    "पर्ची पर ${d.date.format(ChequeRules.DATE_FMT)} लिखा है, आज की तारीख नहीं। बैंक जमा करने वाले दिन की तारीख चाहता है।")
             }
         }
 

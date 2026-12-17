@@ -24,7 +24,7 @@ object ChequeRules {
     /** Fraction of dark pixels above which the signature zone counts as signed. Tuned on samples. */
     const val SIGNATURE_INK_THRESHOLD = 0.006f
 
-    private val DATE_FMT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+    internal val DATE_FMT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
     fun evaluate(reading: ChequeReading, today: LocalDate, expected: Expected? = null): Verdict {
         val out = mutableListOf<Finding>()

@@ -8,6 +8,7 @@ import app.pakka.core.cheque.ChequeDateParser
 import app.pakka.core.cheque.ChequeGeometry
 import app.pakka.core.cheque.ChequeReading
 import app.pakka.core.cheque.DocKind
+import app.pakka.core.cheque.DocumentPresence
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.LayoutDetector
 import app.pakka.core.cheque.NRect
@@ -40,6 +41,8 @@ class ChequeReader {
         val reading: ChequeReading,
         val words: List<Word>,
         val geometry: ChequeGeometry,
+        /** False when the picture doesn't seem to show this kind of paper: no verdict should be given. */
+        val documentVisible: Boolean,
     )
 
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -51,6 +54,7 @@ class ChequeReader {
         var bmp: Bitmap? = null
         var words: List<Word> = emptyList()
         var geo = ChequeGeometry.DEFAULT
+        val recognised = mutableListOf<String>()
         for (deg in rotations) {
             val suffix = if (deg == 0f) "" else " (${deg.toInt()}°)"
             val b = tracer.step("Straighten & size image$suffix", "Android graphics", { "${it.width}×${it.height}px" }) {
@@ -62,6 +66,7 @@ class ChequeReader {
                 recognizer.process(InputImage.fromBitmap(b, 0)).await()
             }
             val raw = rawWords(text, b.width, b.height)
+            raw.mapTo(recognised) { it.text }
             val g = if (kind == DocKind.CHEQUE) {
                 tracer.step("Find printed anchors$suffix", "Layout detector (Pay · Rupees · ₹ · DDMMYYYY · sign)", { gg ->
                     "${gg.anchored.size}/5 fields anchored" + (gg.bank?.let { " · $it" } ?: "")
@@ -112,7 +117,7 @@ class ChequeReader {
             nameText = join(words, Field.NAME),
             accountText = accountText,
         )
-        return Output(image, reading, words, geometry)
+        return Output(image, reading, words, geometry, DocumentPresence.isVisible(recognised, kind))
     }
 
     /**

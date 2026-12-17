@@ -67,7 +67,8 @@ fun CheckingScreen(vm: AppViewModel) {
                         Gap(6.dp)
                         Text(vm.checkError.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
                         Gap(12.dp)
-                        Button(onClick = vm::home, colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink)) { Text("Back to home") }
+                        Button(onClick = vm::back, colors = ButtonDefaults.buttonColors(containerColor = Pk.Ink)) { Text("फिर से कोशिश करें · Try again") }
+                        TextButton(onClick = vm::home) { Text("Back to home") }
                     }
                 }
                 Gap(16.dp)

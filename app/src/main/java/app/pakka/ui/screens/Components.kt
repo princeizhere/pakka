@@ -109,7 +109,7 @@ fun AnnotatedCheque(result: CheckAgent.Result, modifier: Modifier = Modifier) {
     val img = remember(result.bitmap) { result.bitmap.asImageBitmap() }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Pk.Paper)) {
         Image(
-            img, "Scanned cheque",
+            img, "Scanned ${result.kind.en.lowercase()}",
             Modifier.fillMaxWidth().aspectRatio(result.bitmap.width.toFloat() / result.bitmap.height),
             contentScale = ContentScale.FillBounds,
         )
