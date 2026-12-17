@@ -68,16 +68,16 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 70 unit tests, and 9 more tests run the real pipeline on an Android 15 emulator: OCR on the five bundled specimens, and paper tracking on rendered photos. **Nothing has been run on a physical phone yet**; device numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 75 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
 | Hindi/Hinglish/digit amount parsing, amount-to-words, rule engines (cheque and slip) | ✅ unit-tested | — |
 | Layout detection from printed anchors (Pay, Rupees, ₹, DDMMYYYY, sign) with CTS fallback | ✅ unit-tested on synthetic OCR boxes | 9/10 real cheques mapped correctly |
-| OCR (ML Kit, bundled), with a second read for digits written in boxes (dates, account numbers) | ✅ all 5 specimens read correctly on an emulator | accuracy on real handwriting |
+| OCR (ML Kit, bundled), with a second read for digits written in boxes (dates, account numbers) | ✅ all 5 specimens read correctly on a Galaxy A36 | accuracy on real handwriting |
 | Second reader: Gemma 4 E2B on GPU/CPU (LiteRT-LM 0.20.1), fusion with OCR | ✅ fusion unit-tested | +10 pp on 50 cheques; median < 3 s; no throttling |
 | Offline Hindi speech: IndicConformer via sherpa-onnx 2.0.4, endpointer, read-back | ✅ endpointer unit-tested | ≥ 95% on 50 spoken amounts, airplane mode |
-| AR paper tracking (OpenCV 5.1: edges + ORB/RANSAC, smoothing), perspective-corrected capture | ✅ 0.6% corner error on a rendered tilted cheque, 3.9% while it moves | drift < 5 mm, CPU < 40% |
+| AR paper tracking (OpenCV 5.1: edges + ORB/RANSAC, smoothing), perspective-corrected capture | ✅ 1.1% corner error on a rendered tilted cheque, 4.3% while it moves (Galaxy A36) | drift < 5 mm, CPU < 40% |
 | Deposit and withdrawal slips, encrypted profile, biometric unlock | ✅ rules unit-tested | Keystore and BiometricPrompt on a real phone |
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
@@ -89,8 +89,8 @@ Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank
 Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically by AGP).
 
 ```bash
-./gradlew :app:testStandardDebugUnitTest      # 70 unit tests
-./gradlew :app:connectedStandardDebugAndroidTest   # 9 tests on a connected phone or emulator
+./gradlew :app:testStandardDebugUnitTest      # 75 unit tests
+./gradlew :app:connectedStandardDebugAndroidTest   # 10 tests on a connected phone or emulator
 ./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
 ./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)
 adb install -r app/build/outputs/apk/standard/release/app-standard-release.apk

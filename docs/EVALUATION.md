@@ -49,7 +49,7 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 |---|---|---|
 | P0: field mapping, 10 handwritten cheques (target 9/10) | — | pending: needs a device |
 | P0: planted mismatches caught (target all) | — | pending |
-| P0: 3 bundled samples | — | pending |
+| P0: 3 bundled samples | Galaxy A36, Android 17 | 3 of 3 correct verdicts |
 | P1: amount-in-words accuracy, ML Kit vs ML Kit + Gemma, 50 cheques (target +10 pp) | — | pending |
 | P1: median VLM step (target < 3 s) | — | pending |
 | P2: spoken amounts, 5 voices × 10, airplane mode (target ≥ 95%) | — | pending |
@@ -57,23 +57,29 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 | P4: Fill and Check on both slip types; Keystore + biometric unlock | — | pending |
 | P5: benchmark, GPU vs CPU vs NPU, same words-line task (On-device AI lab → eval/benchmark.md) | — | pending |
 
-## Emulator checks
+## Device checks
 
-`./gradlew :app:connectedStandardDebugAndroidTest` runs 9 tests. Last run: 17 Dec 2026, Android 15 x86_64
-emulator, all passing. The images are generated specimens with handwriting fonts, so this shows the pipeline
-works end to end. It says nothing about accuracy on real handwriting or speed on a phone.
+Measured on a Samsung Galaxy A36 (SM-A366E, Android 17), 18 Dec 2026. `./gradlew :app:connectedStandardDebugAndroidTest`
+runs 10 tests, all passing. The images are generated specimens with handwriting fonts, so this shows the pipeline
+works end to end. It says nothing about accuracy on real handwriting.
 
 | Test | Result |
 |---|---|
 | Correct cheque, mismatch, stale and unsigned, deposit slip, swapped account digits | right verdict on 5 of 5 |
-| Tracking a tilted cheque: largest corner error, as a share of cheque width | 0.61% |
-| Same, with a hand over one corner | 0.61% |
-| Same, while the cheque moves across 9 frames | 3.93% at worst |
+| Empty frame | no verdict: the app says it can't see a cheque |
+| Tracking a tilted cheque: largest corner error, as a share of cheque width | 1.11% |
+| Same, with a hand over one corner | 1.11% |
+| Same, while the cheque moves across 9 frames | 4.29% at worst |
 | Tilted photo, flattened and checked | amount, date and verdict correct |
+| Time for one sample check, capture step to verdict (3 cheques, one run each) | 390 to 577 ms |
+| In-app photo of the cheque area | 1987×903 px |
+| 60 s of random input on the release build (286 taps, swipes and Backs) | no crash or freeze |
+
+The same pipeline and tracking tests also passed on an Android 15 x86_64 emulator on 17 Dec 2026.
 
 ## Host-side checks (no device)
 
-`./gradlew :app:testStandardDebugUnitTest` (70 tests) covers the amount parsers, cheque and slip
+`./gradlew :app:testStandardDebugUnitTest` (75 tests) covers the amount parsers, cheque and slip
 rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
 audit chain and scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.
