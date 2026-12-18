@@ -15,7 +15,7 @@ object HindiNumberParser {
 
     data class Result(val value: Long?, val unknownTokens: List<String>)
 
-    private val DEVANAGARI_1_TO_99 = listOf(
+    internal val DEVANAGARI_1_TO_99 = listOf(
         "एक", "दो", "तीन", "चार", "पांच", "छह", "सात", "आठ", "नौ", "दस",
         "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस", "बीस",
         "इक्कीस", "बाईस", "तेईस", "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "उनतीस", "तीस",

@@ -328,7 +328,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmDetails() {
         if (guide.name.isBlank() || guide.account.length < 6) return
         guide = guide.copy(step = GuideStep.REVIEW)
-        speaker.say("ठीक है। अब कैमरा पर्ची पर रखें, मैं बताऊँगा कहाँ क्या लिखना है।", "Now point the camera at the slip and I'll show you what to write where.")
+        speaker.say("ठीक है। अब कैमरा पर्ची पर रखें, मैं बताऊँगी कहाँ क्या लिखना है।", "Now point the camera at the slip and I'll show you what to write where.")
     }
 
     fun setPayee(text: String) { guide = guide.copy(payee = text) }
@@ -338,7 +338,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (guide.payee.isBlank()) return
         voice.stop()
         guide = guide.copy(step = GuideStep.REVIEW, listening = false)
-        speaker.say("ठीक है। अब कैमरा चेक पर रखें, मैं बताऊँगा कहाँ क्या लिखना है।", "Now point the camera at the cheque and I'll show you what to write where.")
+        speaker.say("ठीक है। अब कैमरा चेक पर रखें, मैं बताऊँगी कहाँ क्या लिखना है।", "Now point the camera at the cheque and I'll show you what to write where.")
     }
 
     // ---------------------------------------------------------------- guide: write

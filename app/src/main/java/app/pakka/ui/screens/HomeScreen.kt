@@ -137,6 +137,8 @@ fun HomeScreen(
                 GroupDivider()
                 GroupRow("On-device AI lab", "Engines, speed and accuracy tests", onEval)
             }
+            Gap(12.dp)
+            Text("Pakka's voice is computer-generated.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
             Gap(28.dp)
         }
     }

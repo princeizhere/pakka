@@ -62,13 +62,13 @@ flowchart LR
 1. **The model never writes the amount.** Amount-to-words (Indian numbering) is deterministic, tested code. One wrong word voids a cheque.
 2. **Verdicts come from rules, not from a model.** Each finding maps to a documented RBI/CTS or bank reason. The vision-language model only gives a *blind* second transcription of the words line: it never sees the figures or the amount you said, and its text goes through the same parser as the OCR text.
 3. **Honest uncertainty.** If a reading needed fuzzy corrections, or the two readers disagree, Pakka says *"please re-check"* (warning), never a confident error. The same applies to an account number that is one digit off.
-4. **Privacy by construction.** The app ships **without the INTERNET permission**: it is stripped from every library in the manifest, so Android itself guarantees cheque data can't leave the app. Models are sideloaded, never downloaded. `allowBackup=false`. The profile is AES-256-GCM encrypted with a Keystore key that needs a fingerprint or screen lock. The final permissions are camera, microphone and biometric.
+4. **Privacy by construction.** The app ships **without the INTERNET permission**: it is stripped from every library in the manifest, so Android itself guarantees cheque data can't leave the app. Models are bundled or sideloaded, never downloaded. `allowBackup=false`. The profile is AES-256-GCM encrypted with a Keystore key that needs a fingerprint or screen lock. The final permissions are camera, microphone and biometric.
 5. **Signature: presence only.** Pakka never claims to verify a signature.
 6. **Light on the phone.** No model runs on the camera path. Tracking runs at most ~12 fps on a 480-px frame, drops to 320 px when thermal headroom is low, and shows its own fps, frame time and CPU share.
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 75 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 82 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -89,8 +89,9 @@ Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank
 Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically by AGP).
 
 ```bash
-./gradlew :app:testStandardDebugUnitTest      # 75 unit tests
-./gradlew :app:connectedStandardDebugAndroidTest   # 10 tests on a connected phone or emulator
+tools/fetch_voice.sh                           # once: Pakka's Hindi voice, 128 MB, checksum-verified
+./gradlew :app:testStandardDebugUnitTest      # 82 unit tests
+./gradlew :app:connectedStandardDebugAndroidTest   # 11 tests on a connected phone or emulator
 ./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
 ./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)
 adb install -r app/build/outputs/apk/standard/release/app-standard-release.apk
@@ -99,6 +100,12 @@ adb install -r app/build/outputs/apk/standard/release/app-standard-release.apk
 Models are optional and sideloaded: see [docs/MODELS.md](docs/MODELS.md) (Gemma 4 E2B, NPU bundle) and
 [docs/SPEECH.md](docs/SPEECH.md) (IndicConformer Hindi). Without them Pakka runs on ML Kit OCR and the
 phone's speech recogniser, and the trace says so.
+
+**Voice.** Pakka speaks with a bundled Hindi voice (Supertonic 3, female, run by sherpa-onnx on the CPU), so it
+sounds the same on every phone and needs no speech pack. Before speaking, `HindiSpeech` writes every amount,
+date and account digit out in Hindi words, in tested code, because the voice model garbles raw digits. Pakka
+says its voice is computer-generated, as the model's licence asks. A build without `tools/fetch_voice.sh` uses
+the phone's own Hindi voice instead.
 
 Try it without paper: **Home → Try a sample cheque**, or **Slips → Try a sample slip**. These are
 *specimens* (fictitious bank, watermarked "SPECIMEN"). Regenerate them with
@@ -116,11 +123,11 @@ app/src/main/java/app/pakka/
 ├── core/slip/       SlipRules · AccountCheck
 ├── core/geometry/   Homography · Quads · QuadSmoother
 ├── core/vision/     GlyphRow (finds the row of boxed digits)
-├── core/voice/      Endpointer
+├── core/voice/      Endpointer · HindiSpeech (numbers and dates into spoken Hindi)
 ├── core/audit/      AuditChain (hash-chained log)
 ├── vision/          ChequeReader · BoxedDigits · PaperTracker (OpenCV) · ImageSource
 ├── llm/             SecondReader · VlmReader (LiteRT-LM) · ModelStore
-├── voice/           IndicAsr (sherpa-onnx) · VoiceInput · Speaker
+├── voice/           IndicAsr (sherpa-onnx) · VoiceInput · Speaker · NaturalVoice (Supertonic 3)
 ├── profile/         ProfileVault (Keystore AES-GCM) · Unlock (BiometricPrompt)
 ├── agent/           CheckAgent · Tracer · Vitals
 ├── eval/            EvalRunner · EvalScoring · Benchmark
@@ -134,6 +141,7 @@ app/src/snapdragon/  GenieX NPU backend      app/src/standard/  stub (no NPU run
 |---|---|
 | Gemma 4 E2B (litert-community) | Apache-2.0 |
 | AI4Bharat IndicConformer Hindi | MIT |
+| Supertonic 3 voice (Supertone) | OpenRAIL-M weights, MIT code: [licence](app/src/main/assets/licenses/OpenRAIL-M-supertonic.txt) |
 | LiteRT-LM, ML Kit | Apache-2.0 / Google APIs ToS |
 | sherpa-onnx | Apache-2.0 |
 | OpenCV | Apache-2.0 |
