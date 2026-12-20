@@ -1,23 +1,58 @@
-# Pakka — catch the mistake on paper before the bank does
+<div align="center">
 
-**पर्ची हो या चेक, बैंक से पहले पक्का करो।**
-An Android app that helps people **fill** cheques and bank slips themselves, by voice in Hindi, and **checks** them before they reach the bank, so they don't have to hand their paper to a stranger. All processing runs on the phone, works offline, and nothing leaves the device.
+<img src="docs/logo.svg" width="88" alt="Pakka logo: a cheque with a tick">
 
-> iQOO Builders Cup 2026 · India Edition · Track: **FinTech & Commerce** · Team **Winner#1**
+# Pakka
+
+### पर्ची हो या चेक, बैंक से पहले पक्का करो।
+
+**Fill and check bank cheques and slips by voice, in Hindi, on the phone, before they reach the bank.**<br>
+Made for people in villages and small towns who have a bank account but can't fill its paper by themselves.
+
+![Android 10+](https://img.shields.io/badge/Android-10%2B-0B4A3C) ![Works offline](https://img.shields.io/badge/works-offline-0B4A3C) ![No internet permission](https://img.shields.io/badge/internet%20permission-none-0B4A3C) ![Hindi and English](https://img.shields.io/badge/language-Hindi%20%2B%20English-0B4A3C) ![Unit tests](https://img.shields.io/badge/unit%20tests-89%20passing-0B4A3C)
+
+iQOO Builders Cup 2026 · India Edition · FinTech & Commerce · Team **Winner#1**
+
+[See it work](#see-it-work) · [Who it's for](#made-for-the-village-bank-counter) · [Try it](#try-it-in-two-minutes) · [Why](#why-this-matters) · [Offline](#why-offline-and-how-it-works-offline) · [Build](#build-and-run) · [Team](#team-winner1)
+
+</div>
+
+<br>
 
 | Home | Say the amount | Write in the lit box | A mistake caught | Assisted mode |
 |:-:|:-:|:-:|:-:|:-:|
 | <img src="docs/screens/home.jpg" width="160" alt="Home screen"> | <img src="docs/screens/fill.jpg" width="160" alt="Saying the amount in Hindi"> | <img src="docs/screens/guide.jpg" width="160" alt="Camera guide over the cheque"> | <img src="docs/screens/mistake.jpg" width="160" alt="Words and figures differ"> | <img src="docs/screens/assisted.jpg" width="160" alt="Assisted mode for Bank Mitras"> |
 
-<sub>Real screens from the app on a Samsung Galaxy A36, in Hindi, the language it starts in; the switch at the top turns every screen and the voice to English. Pakka's specimen cheque (fictitious bank, dummy names).</sub>
+<sub>Real screens on a Samsung Galaxy A36, in Hindi, the language Pakka starts in. One switch turns every screen and the voice to English. The cheque is Pakka's specimen: a fictitious bank and dummy names.</sub>
 
-### See it work
+## See it work
 
 | A mistake caught | Filling a cheque by voice | हिंदी → English | A deposit slip checked |
 |:-:|:-:|:-:|:-:|
 | <img src="docs/anim/check.gif" width="190" alt="Pakka checks the Words ≠ figures sample, stamps it and shows 0 B sent"> | <img src="docs/anim/fill.gif" width="190" alt="Saying 47850 and a payee, then the plan for every box"> | <img src="docs/anim/language.gif" width="190" alt="One tap switches the whole app to English"> | <img src="docs/anim/slip.gif" width="190" alt="A sample cash deposit slip checked, with the date and PAN rules"> |
 
 <sub>Screen recordings of the release APK on the same phone, trimmed; the fill one plays at 1.5× speed. The GIFs have no sound, but in the app Pakka reads each result aloud.</sub>
+
+## Made for the village bank counter
+
+> **गाँव के उन लोगों के लिए, जो बैंक की पर्ची या चेक खुद नहीं भर पाते।**
+
+Picture a farmer at a village branch, or at a Bank Mitra's counter, holding a withdrawal slip. The slip is full of small boxes and printed words. He can sign his name, but he can't fill in the account number, the amount in words or the date with confidence. So he asks whoever is nearby: another customer, the guard, a stranger who offers to help.
+
+That costs him three ways. If a digit or a word is wrong, the bank returns the paper and he loses a day's work coming back. He can't read what the helper wrote, so he can't tell if it is right. And a dishonest helper can get him to sign a blank or extra form, as elderly customers in Satna found out ([Patrika, 2019](https://www.patrika.com/satna-news/he-used-to-cheat-the-sign-on-the-check-then-used-to-withdraw-thousand-5571328)).
+
+Pakka lets him do it himself, in his own language:
+
+| At the bank today | With Pakka |
+|---|---|
+| Asks a stranger to fill the slip or cheque | Says the amount in Hindi ("पाँच हज़ार"); Pakka shows exactly what to write in each box, on the paper itself |
+| Can't read what was written | Pakka reads the filled paper and says what it found, aloud |
+| Finds out about a mistake at the counter, after the queue | Pakka catches it before he reaches the counter: wrong digit, words and figures that differ, a stale date, a missing signature |
+| Is asked to sign a blank form | Pakka warns him on the home screen and again at the signature step: never sign a blank cheque or slip, whoever asks |
+| Weak signal, costly data | No internet needed at all; airplane mode works |
+| Menus in English | Starts in Hindi; English is one tap away |
+
+It is built for someone who has never used an app like this: no sign-up and no login, big buttons, every result spoken aloud, and the paper stays in his own hands. Where a person still wants help, a Bank Mitra can run Pakka in [Assisted mode](#what-it-does) and turn the screen towards the customer.
 
 ## Try it in two minutes
 
@@ -28,24 +63,21 @@ An Android app that helps people **fill** cheques and bank slips themselves, by 
 5. **Slips:** *Bank slips → Try a sample slip*. Save account 30124567890 in *My details* first (the phone needs a screen lock) to see two swapped digits caught.
 6. Under *More*: **Assisted mode** for Bank Mitras, and the **On-device AI lab**, which measures speed, temperature and accuracy on your phone.
 
----
-
-## Why
+## Why this matters
 
 - India cleared **~57 crore cheques worth ₹71 lakh crore in 2025** ([RBI Payment System Report, Dec 2025](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23813)).
 - On a CTS cheque, **no correction is allowed except the date**; a wrong amount or payee means a fresh leaf ([RBI FAQ on cheque clearing](https://www.rbi.org.in/scripts/FS_FAQs.aspx?Id=175)).
 - **"Amount in words and figures differ"** is a standard return reason ([SBI](https://sbi.bank.in/en/web/customer-care/reason-for-return), [RBI return memo](https://website.rbi.org.in/documents/87730/39016390/140611AA_D.pdf)).
 - India has the world's highest share of inactive bank accounts: **35% of account owners**, and **3 in 10 of them say they aren't comfortable using the account by themselves** (World Bank Global Findex, 2021 survey, [via CGAP](https://www.cgap.org/blog/reading-findex-with-consumer-protection-lens)). About **3 in 10 women in rural India can't read or write** (PLFS 2023-24, age 7+, [MoSPI](https://mospi.gov.in/sites/default/files/press_release/Press_note_AR_PLFS_2023_24_22092024.pdf)).
-- So people ask someone at the bank to fill their paper, and some of those helpers cheat. In Satna (MP), a man "helping" elderly customers fill cheques got them to sign extra leaves and later withdrew their money ([Patrika, Dec 2019](https://www.patrika.com/satna-news/he-used-to-cheat-the-sign-on-the-check-then-used-to-withdraw-thousand-5571328)). Field reports document more fraud built on the same dependence ([IDR](https://idronline.org/ground-up-stories/trapped-by-biometrics-the-rise-of-banking-scams-in-rajasthan/)).
+- **46 crore of the 59 crore Jan Dhan accounts are in rural and semi-urban India** ([PIB, Aug 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc_9716_20260827_14055201.pdf)): millions of first-time account holders who meet the bank's paper on their own.
+- Field reports document more fraud built on the same dependence on helpers ([IDR](https://idronline.org/ground-up-stories/trapped-by-biometrics-the-rise-of-banking-scams-in-rajasthan/)).
 - RBI allows cheques in Hindi, English or a regional language ([RBI](https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=7420)), but the words and figures must match and nothing except the date may be corrected. Getting it right the first time is the hard part.
 
 Translation apps don't check paper. Voice form-fillers fill *digital* forms. Banking apps check digital payments. **Nothing checks the physical cheque or slip before the bank does.**
 
-## Who it's for, and how it reaches them
+## How it reaches people
 
-FinTech & Commerce asks for financial inclusion built for how India actually transacts. Pakka is for people who have a bank account but can't comfortably fill its paper: older customers, first-time Jan Dhan account holders (46 crore of the 59 crore accounts are in rural and semi-urban India, [PIB, Aug 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc_9716_20260827_14055201.pdf)), and Hindi-first shopkeepers who receive cheques.
-
-Many of them won't search an app store, so Pakka is built to travel with people they already trust:
+Pakka is for people who have a bank account but can't comfortably fill its paper: farmers and labourers in villages, older customers, first-time Jan Dhan account holders, and Hindi-first shopkeepers who receive cheques. Many of them won't search an app store, so Pakka is built to travel with people they already trust:
 
 | Channel | How Pakka is used |
 |---|---|
@@ -54,7 +86,7 @@ Many of them won't search an app store, so Pakka is built to travel with people 
 | Family | A son or daughter installs it for a parent; results can be sent back to them |
 | Phone makers | Pre-installed on phones sold in smaller towns |
 
-It is designed for those places: offline (no network needed), voice-first (no reading needed), and private (the account number never leaves the phone). It is free for people; banks, banking agents and phone makers would pay to cut returned paper and fraud.
+It is free for people; banks, banking agents and phone makers would pay to cut returned paper and fraud.
 
 ## What it does
 
@@ -275,6 +307,5 @@ Cheques and slips are where Pakka starts. The plan, in order:
 | Lakshya Bagani | Team lead, product and pitch | The problem and field research, product direction, the pitch deck and the submission |
 | Gaurav Kumar Singh | Testing and user feedback | Testing on phones, sample cheques and slips, feedback from users |
 
----
-
-*Pakka is a prototype. It assists people; it does not replace the bank's own checks.*
+> [!NOTE]
+> Pakka is a prototype. It helps people fill and check their own paper; it does not replace the bank's own checks.
