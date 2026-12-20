@@ -11,6 +11,15 @@ An Android app that helps people **fill** cheques and bank slips themselves, by 
 
 <sub>Real screens from the app on a Samsung Galaxy A36, in Hindi, the language it starts in; the switch at the top turns every screen and the voice to English. Pakka's specimen cheque (fictitious bank, dummy names).</sub>
 
+## Try it in two minutes
+
+1. Install the APK (Android 10 or newer, 64-bit). Android asks you to allow an app from outside the Play Store. Turn on airplane mode if you like: nothing needs the network.
+2. Pakka opens in Hindi. Tap **English** at the top right to switch every screen and the voice.
+3. **A mistake caught:** tap the sample **Words ≠ figures**. Pakka stamps it, explains the problem and reads it aloud. Scroll to *How it was checked*: the time on this phone, **0 B sent or received**, and every step it took.
+4. **Fill a cheque:** say or type an amount (say 47850) and a payee, and Pakka shows what goes in each box. On a printed cheque, the camera draws the boxes on the paper itself. `tools/generate_samples.py` makes blank specimen cheques to print.
+5. **Slips:** *Bank slips → Try a sample slip*. Save account 30124567890 in *My details* first (the phone needs a screen lock) to see two swapped digits caught.
+6. Under *More*: **Assisted mode** for Bank Mitras, and the **On-device AI lab**, which measures speed, temperature and accuracy on your phone.
+
 ---
 
 ## Why
@@ -44,14 +53,14 @@ It is designed for those places: offline (no network needed), voice-first (no re
 | Mode | Flow |
 |---|---|
 | **Fill (चेक भरें)** | Say the amount in Hindi (*"saintalis hazaar aath sau pachaas"*). Pakka parses it, reads it back ("₹47,850, ठीक है?") and asks for the payee. Point the camera at the cheque: Pakka finds the paper and draws each field **on the paper itself**, tilting and moving with it, with exactly what to write. Capture it, and Pakka checks the paper against what you said. |
-| **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained on screen and spoken aloud. |
+| **Check (चेक जाँचें)** | Scan any filled cheque, your own or one you received (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained on screen and spoken aloud. |
 | **Slips (पर्ची)** | Cash deposit and withdrawal slips: Fill by voice, then check **every digit of the account number** against your details (kept encrypted, unlocked by fingerprint or screen lock), the amount, today's date, and the PAN rule for cash deposits above ₹50,000. |
 | **हिंदी / English** | One switch on the home screen. Pakka starts in Hindi; every screen, the voice and the shared result follow the chosen language, one at a time. |
 | **Assisted mode** | For BC agents and CSC operators: a customer queue, a large customer-facing view, and a **hash-chained audit log** of every check (no images, no account numbers). |
 | **Send to family** | Share the result as text through any app the person picks (WhatsApp, SMS), with account numbers masked to the last four digits. Pakka itself sends nothing. |
 | **Blank-signature warning** | Home screen and the signature step of every fill guide: never sign a blank cheque or slip, whoever asks. Most "helper" fraud at the bank starts there. |
 | **Agent trace** | Every step shows its engine and wall-clock time, plus model tokens and speed, battery temperature, thermal status and the **bytes the app used on the network** during the check, measured with `TrafficStats`. |
-| **On-device AI lab** | Runs the same task on GPU, CPU and NPU and records latency, tokens/s, battery and temperature. Also runs the accuracy evaluation over a labelled test set. |
+| **On-device AI lab** | Runs the same reading task on every engine the phone has (ML Kit OCR always; Gemma on GPU and CPU, and the NPU model, when installed) and records latency, tokens/s, battery and temperature. Also runs the accuracy evaluation over the bundled samples and any labelled photos you add. |
 
 ## Architecture
 
@@ -94,7 +103,7 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 89 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 89 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. In the app's own AI lab on the same phone, all 3 bundled cheques came out right on every field (median 129 ms per check), and OCR of the words line took a median 37 ms. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -111,7 +120,14 @@ Everything below is implemented and builds. Its logic has 89 unit tests, and 11 
 | Hindi / English switch: one language per screen and in the voice; English lines through the same voice | ✅ unit-tested; 5 English app lines transcribed back correctly by Whisper (laptop) | both languages checked screen by screen on a Galaxy A36, and the English voice plays there |
 | Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | plays on a Galaxy A36, where the app still opens in about 0.4 s; the device speed test is written but not yet run |
 
-Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
+## Known limits
+
+- **Real handwriting isn't measured yet.** The bundled specimens all pass; accuracy on people's own cheques will be published in [docs/EVALUATION.md](docs/EVALUATION.md) once measured, including the misses. When a reading is unsure, Pakka asks you to re-check rather than guess.
+- **Slips use Pakka's own generic layout.** Real slips differ by bank, so per-bank layouts need real slips.
+- **Signature: presence only.** Pakka never says whether a signature is genuine.
+- **Voice entry** uses the phone's speech recogniser, which needs its offline Hindi or English pack for airplane mode, or the sideloaded IndicConformer model. Typing always works.
+- **The Gemma second reader is optional** (2.5 GB, too big for the APK). Without it the trace says "OCR only".
+- **Two languages so far**, Hindi and English.
 
 ## Build and run
 
@@ -191,9 +207,11 @@ Cheques and slips are where Pakka starts. The plan, in order:
 6. **Cheques you receive.** For shopkeepers: flag signs of overwriting in the amount, and show the details needed for the bank's Positive Pay check on cheques of ₹50,000 and above.
 7. **Pilots.** With Bank Mitras and a CSC, measuring how often paper is returned or a stranger's help is needed, before and after.
 
-## Team
+## Team Winner#1
 
-Camera & AR · On-device AI & agent · Product, field research & pitch (lead)
+Lakshya Bagani (lead) · Gaurav Kumar Singh · Prince Kumar
+
+Work areas: camera and AR guide · on-device AI and the checking agent · product, field research and pitch
 
 ---
 

@@ -49,13 +49,13 @@ or `WORDS_FIGURES_MAYBE_MISMATCH`.
 |---|---|---|
 | P0: field mapping, 10 handwritten cheques (target 9/10) | — | pending: needs a device |
 | P0: planted mismatches caught (target all) | — | pending |
-| P0: 3 bundled samples | Galaxy A36, Android 17 | 3 of 3 correct verdicts |
+| P0: 3 bundled samples | Galaxy A36, Android 17 | 3 of 3 correct verdicts; all 5 fields right on each; median check 129 ms, slowest 355 ms (On-device AI lab, 20 Dec) |
 | P1: amount-in-words accuracy, ML Kit vs ML Kit + Gemma, 50 cheques (target +10 pp) | — | pending |
 | P1: median VLM step (target < 3 s) | — | pending |
 | P2: spoken amounts, 5 voices × 10, airplane mode (target ≥ 95%) | — | pending |
 | P3: overlay drift on a hand-held sheet (target < 5 mm), CPU while guiding (target < 40%) | — | pending (the camera chip shows fps, ms and CPU live) |
 | P4: Fill and Check on both slip types; Keystore + biometric unlock | — | pending |
-| P5: benchmark, GPU vs CPU vs NPU, same words-line task (On-device AI lab → eval/benchmark.md) | — | pending |
+| P5: benchmark, same words-line task (On-device AI lab → eval/benchmark.md) | Galaxy A36, no model installed | ML Kit OCR: median 37 ms over 5 runs, first run 248 ms, battery 37.1 °C start and end, thermal "Cool" (20 Dec). Gemma GPU/CPU and NPU rows: pending, need the sideloaded models |
 
 ## Device checks
 
