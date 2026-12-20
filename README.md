@@ -9,7 +9,7 @@ An Android app that helps people **fill** cheques and bank slips themselves, by 
 |:-:|:-:|:-:|:-:|:-:|
 | <img src="docs/screens/home.jpg" width="160" alt="Home screen"> | <img src="docs/screens/fill.jpg" width="160" alt="Saying the amount in Hindi"> | <img src="docs/screens/guide.jpg" width="160" alt="Camera guide over the cheque"> | <img src="docs/screens/mistake.jpg" width="160" alt="Words and figures differ"> | <img src="docs/screens/assisted.jpg" width="160" alt="Assisted mode for Bank Mitras"> |
 
-<sub>Real screens from the app on a Samsung Galaxy A36, using Pakka's specimen cheque (fictitious bank, dummy names).</sub>
+<sub>Real screens from the app on a Samsung Galaxy A36, in Hindi, the language it starts in; the switch at the top turns every screen and the voice to English. Pakka's specimen cheque (fictitious bank, dummy names).</sub>
 
 ---
 
@@ -108,7 +108,7 @@ Everything below is implemented and builds. Its logic has 89 unit tests, and 11 
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
 | Send to family, masked text | ✅ unit-tested; the share sheet opens with the masked result on a Galaxy A36 | — |
-| Hindi / English switch: one language per screen and in the voice; English lines through the same voice | ✅ unit-tested; 5 English app lines transcribed back correctly by Whisper (laptop) | the switch on a Galaxy A36 |
+| Hindi / English switch: one language per screen and in the voice; English lines through the same voice | ✅ unit-tested; 5 English app lines transcribed back correctly by Whisper (laptop) | both languages checked screen by screen on a Galaxy A36, and the English voice plays there |
 | Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | plays on a Galaxy A36, where the app still opens in about 0.4 s; the device speed test is written but not yet run |
 
 Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
