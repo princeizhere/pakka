@@ -79,7 +79,11 @@ The same pipeline and tracking tests also passed on an Android 15 x86_64 emulato
 
 ## Host-side checks (no device)
 
-`./gradlew :app:testStandardDebugUnitTest` (75 tests) covers the amount parsers, cheque and slip
+`./gradlew :app:testStandardDebugUnitTest` (85 tests) covers the amount parsers, cheque and slip
 rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
-audit chain and scoring. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
+audit chain, scoring, spoken-Hindi number text and the masked share text. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.
+
+The bundled voice was also checked on a laptop: 18 real app lines went through `HindiSpeech`, the Supertonic 3
+voice (speaker 1, 5 steps) and the IndicConformer Hindi recogniser. Every amount, date and account digit came
+back correct. Lines that mix in English words score lower only because the recogniser writes them in Devanagari.

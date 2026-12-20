@@ -1,7 +1,7 @@
 # Pakka — catch the mistake on paper before the bank does
 
-**Paper pe galti, bank se pehle pakdo.**
-An Android app that helps people **fill** cheques and bank slips correctly and **checks** them before they reach the bank. All processing runs on the phone, works offline, and nothing leaves the device.
+**पर्ची हो या चेक, बैंक से पहले पक्का करो।**
+An Android app that helps people **fill** cheques and bank slips themselves, by voice in Hindi, and **checks** them before they reach the bank, so they don't have to hand their paper to a stranger. All processing runs on the phone, works offline, and nothing leaves the device.
 
 > iQOO Builders Cup 2026 · India Edition · Track: **FinTech & Commerce** · Team **Winner#1**
 
@@ -12,9 +12,26 @@ An Android app that helps people **fill** cheques and bank slips correctly and *
 - India cleared **~57 crore cheques worth ₹71 lakh crore in 2025** ([RBI Payment System Report, Dec 2025](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23813)).
 - On a CTS cheque, **no correction is allowed except the date**; a wrong amount or payee means a fresh leaf ([RBI FAQ on cheque clearing](https://www.rbi.org.in/scripts/FS_FAQs.aspx?Id=175)).
 - **"Amount in words and figures differ"** is a standard return reason ([SBI](https://sbi.bank.in/en/web/customer-care/reason-for-return), [RBI return memo](https://website.rbi.org.in/documents/87730/39016390/140611AA_D.pdf)).
-- Hindi-first shopkeepers and first-time account holders who aren't confident writing English amounts hand their cheques and account details to agents or strangers. Field reports document fraud built on that dependence ([IDR](https://idronline.org/ground-up-stories/trapped-by-biometrics-the-rise-of-banking-scams-in-rajasthan/)).
+- India has the world's highest share of inactive bank accounts: **35% of account owners**, and **3 in 10 of them say they aren't comfortable using the account by themselves** (World Bank Global Findex, 2021 survey, [via CGAP](https://www.cgap.org/blog/reading-findex-with-consumer-protection-lens)). About **3 in 10 women in rural India can't read or write** (PLFS 2023-24, age 7+, [MoSPI](https://mospi.gov.in/sites/default/files/press_release/Press_note_AR_PLFS_2023_24_22092024.pdf)).
+- So people ask someone at the bank to fill their paper, and some of those helpers cheat. In Satna (MP), a man "helping" elderly customers fill cheques got them to sign extra leaves and later withdrew their money ([Patrika, Dec 2019](https://www.patrika.com/satna-news/he-used-to-cheat-the-sign-on-the-check-then-used-to-withdraw-thousand-5571328)). Field reports document more fraud built on the same dependence ([IDR](https://idronline.org/ground-up-stories/trapped-by-biometrics-the-rise-of-banking-scams-in-rajasthan/)).
+- RBI allows cheques in Hindi, English or a regional language ([RBI](https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=7420)), but the words and figures must match and nothing except the date may be corrected. Getting it right the first time is the hard part.
 
-Translation apps don't check paper. Voice form-fillers fill *digital* forms. **Nothing checks the physical cheque before the bank does.**
+Translation apps don't check paper. Voice form-fillers fill *digital* forms. Banking apps check digital payments. **Nothing checks the physical cheque or slip before the bank does.**
+
+## Who it's for, and how it reaches them
+
+FinTech & Commerce asks for financial inclusion built for how India actually transacts. Pakka is for people who have a bank account but can't comfortably fill its paper: older customers, first-time Jan Dhan account holders (46 crore of the 59 crore accounts are in rural and semi-urban India, [PIB, Aug 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc_9716_20260827_14055201.pdf)), and Hindi-first shopkeepers who receive cheques.
+
+Many of them won't search an app store, so Pakka is built to travel with people they already trust:
+
+| Channel | How Pakka is used |
+|---|---|
+| Bank Mitras (Business Correspondents), 17 lakh+ reaching 99.9% of villages ([PIB, Aug 2026](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc2026812951901.pdf)) | **Assisted mode** on the Mitra's phone: a customer queue, a customer-facing view and a tamper-evident log |
+| Bank branches, CSCs, self-help groups | A shared phone or tablet at the slip desk, instead of asking the guard |
+| Family | A son or daughter installs it for a parent; results can be sent back to them |
+| Phone makers | Pre-installed on phones sold in smaller towns |
+
+It is designed for those places: offline (no network needed), voice-first (no reading needed), and private (the account number never leaves the phone). It is free for people; banks, banking agents and phone makers would pay to cut returned paper and fraud.
 
 ## What it does
 
@@ -70,7 +87,7 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 85 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 85 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -84,6 +101,7 @@ Everything below is implemented and builds. Its logic has 85 unit tests, and 10 
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
 | Send to family, masked text | ✅ unit-tested | Share sheet not yet tried on a phone |
+| Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | faster than real time on the phone (device test written) |
 
 Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
 
@@ -149,6 +167,20 @@ app/src/snapdragon/  GenieX NPU backend      app/src/standard/  stub (no NPU run
 | sherpa-onnx | Apache-2.0 |
 | OpenCV | Apache-2.0 |
 | Qualcomm GenieX SDK | see its licence |
+| Anek, Kalam and Caveat fonts | SIL Open Font License 1.1 |
+| Material Symbols icon paths | Apache-2.0 |
+
+## Future work
+
+Cheques and slips are where Pakka starts. The plan, in order:
+
+1. **NPU on the iQOO 16.** Run the Gemma second reader on the phone's NPU (the GenieX backend is written), and publish speed, heat and battery against GPU and CPU.
+2. **A vision model that finds the fields on any form.** A small on-device detector for amount, date, account boxes, name, signature and PAN, trained on synthetic forms, so new layouts work without hand-made templates: account opening, KYC, pension and government scheme forms.
+3. **Say what you want, Pakka fills the slip.** "मेरे बेटे के खाते में पाँच हज़ार जमा करना है" becomes a deposit slip with every box planned. The model only extracts intent and slots; the amount still comes from the tested parser.
+4. **More Indian languages.** IndicConformer already covers all 22 scheduled languages; each new language needs number words, a parser and translated screens, all in tested code. Marathi or Bengali first.
+5. **Real handwriting and real slips.** Measure accuracy on consented, real cheques and slips, publish the numbers including the bad ones, and add per-bank slip layouts.
+6. **Cheques you receive.** For shopkeepers: flag signs of overwriting in the amount, and show the details needed for the bank's Positive Pay check on cheques of ₹50,000 and above.
+7. **Pilots.** With Bank Mitras and a CSC, measuring how often paper is returned or a stranger's help is needed, before and after.
 
 ## Team
 
