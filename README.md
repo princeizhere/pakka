@@ -106,8 +106,8 @@ Everything below is implemented and builds. Its logic has 85 unit tests, and 11 
 | Deposit and withdrawal slips, encrypted profile, biometric unlock | ✅ rules unit-tested | Keystore and BiometricPrompt on a real phone |
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
-| Send to family, masked text | ✅ unit-tested | Share sheet not yet tried on a phone |
-| Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | faster than real time on the phone (device test written) |
+| Send to family, masked text | ✅ unit-tested; the share sheet opens with the masked result on a Galaxy A36 | — |
+| Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | plays on a Galaxy A36, where the app still opens in about 0.4 s; the device speed test is written but not yet run |
 
 Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
 
