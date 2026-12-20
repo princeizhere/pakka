@@ -79,7 +79,7 @@ The same pipeline and tracking tests also passed on an Android 15 x86_64 emulato
 
 ## Host-side checks (no device)
 
-`./gradlew :app:testStandardDebugUnitTest` (85 tests) covers the amount parsers, cheque and slip
+`./gradlew :app:testStandardDebugUnitTest` (89 tests) covers the amount parsers, cheque and slip
 rules, account matching, layout detector, words fusion, endpointer, homography and smoothing,
 audit chain, scoring, spoken-Hindi number text and the masked share text. These tests use synthetic OCR boxes, not real handwriting, so they show the logic is
 right, not that OCR is accurate.

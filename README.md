@@ -44,8 +44,9 @@ It is designed for those places: offline (no network needed), voice-first (no re
 | Mode | Flow |
 |---|---|
 | **Fill (चेक भरें)** | Say the amount in Hindi (*"saintalis hazaar aath sau pachaas"*). Pakka parses it, reads it back ("₹47,850, ठीक है?") and asks for the payee. Point the camera at the cheque: Pakka finds the paper and draws each field **on the paper itself**, tilting and moving with it, with exactly what to write. Capture it, and Pakka checks the paper against what you said. |
-| **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained in Hindi and English and spoken aloud. |
+| **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained on screen and spoken aloud. |
 | **Slips (पर्ची)** | Cash deposit and withdrawal slips: Fill by voice, then check **every digit of the account number** against your details (kept encrypted, unlocked by fingerprint or screen lock), the amount, today's date, and the PAN rule for cash deposits above ₹50,000. |
+| **हिंदी / English** | One switch on the home screen. Pakka starts in Hindi; every screen, the voice and the shared result follow the chosen language, one at a time. |
 | **Assisted mode** | For BC agents and CSC operators: a customer queue, a large customer-facing view, and a **hash-chained audit log** of every check (no images, no account numbers). |
 | **Send to family** | Share the result as text through any app the person picks (WhatsApp, SMS), with account numbers masked to the last four digits. Pakka itself sends nothing. |
 | **Blank-signature warning** | Home screen and the signature step of every fill guide: never sign a blank cheque or slip, whoever asks. Most "helper" fraud at the bank starts there. |
@@ -73,7 +74,7 @@ flowchart LR
       HP[Hindi number parser<br/>साढ़े · डेढ़ · ढाई · सवा · पौने]
       FUS[Words fusion<br/>OCR + model, same parser]
       RULES[Cheque / slip rule engine]
-      EXPL[Hindi + English explanations]
+      EXPL[Hindi or English explanations]
     end
     CAM --> TRK --> OCR --> LAY --> FUS --> RULES
     LAY --> VLM --> FUS
@@ -93,7 +94,7 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 85 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 89 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -107,6 +108,7 @@ Everything below is implemented and builds. Its logic has 85 unit tests, and 11 
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
 | Send to family, masked text | ✅ unit-tested; the share sheet opens with the masked result on a Galaxy A36 | — |
+| Hindi / English switch: one language per screen and in the voice; English lines through the same voice | ✅ unit-tested; 5 English app lines transcribed back correctly by Whisper (laptop) | the switch on a Galaxy A36 |
 | Bundled Hindi voice (Supertonic 3), numbers spoken as Hindi words | ✅ unit-tested; every amount, date and account digit in 18 app lines transcribed back correctly by a Hindi speech recogniser (laptop) | plays on a Galaxy A36, where the app still opens in about 0.4 s; the device speed test is written but not yet run |
 
 Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
@@ -117,7 +119,7 @@ Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically 
 
 ```bash
 tools/fetch_voice.sh                           # once: Pakka's Hindi voice, 128 MB, checksum-verified
-./gradlew :app:testStandardDebugUnitTest      # 85 unit tests
+./gradlew :app:testStandardDebugUnitTest      # 89 unit tests
 ./gradlew :app:connectedStandardDebugAndroidTest   # 11 tests on a connected phone or emulator
 ./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
 ./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)
@@ -132,7 +134,8 @@ phone's speech recogniser, and the trace says so.
 sounds the same on every phone and needs no speech pack. Before speaking, `HindiSpeech` writes every amount,
 date and account digit out in Hindi words, in tested code, because the voice model garbles raw digits. Pakka
 says its voice is computer-generated, as the model's licence asks. A build without `tools/fetch_voice.sh` uses
-the phone's own Hindi voice instead.
+the phone's own Hindi voice instead. With English chosen, the same voice speaks English, and `EnglishSpeech`
+turns numbers into English words the same way.
 
 Try it without paper: **Home → Try a sample cheque**, or **Slips → Try a sample slip**. These are
 *specimens* (fictitious bank, watermarked "SPECIMEN"). Regenerate them with
@@ -150,7 +153,7 @@ app/src/main/java/app/pakka/
 ├── core/slip/       SlipRules · AccountCheck
 ├── core/geometry/   Homography · Quads · QuadSmoother
 ├── core/vision/     GlyphRow (finds the row of boxed digits)
-├── core/voice/      Endpointer · HindiSpeech (numbers and dates into spoken Hindi)
+├── core/voice/      Endpointer · HindiSpeech, EnglishSpeech (numbers and dates into spoken words)
 ├── core/audit/      AuditChain (hash-chained log)
 ├── vision/          ChequeReader · BoxedDigits · PaperTracker (OpenCV) · ImageSource
 ├── llm/             SecondReader · VlmReader (LiteRT-LM) · ModelStore
