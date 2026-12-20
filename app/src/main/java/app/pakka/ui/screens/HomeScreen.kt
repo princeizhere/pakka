@@ -150,7 +150,7 @@ fun HomeScreen(
             Group {
                 GroupRow(t("सहायक मोड", "Assisted mode"), t("बैंक मित्र और एजेंट के लिए, जो कई लोगों की मदद करते हैं", "For bank agents who serve many customers"), onAssisted)
                 GroupDivider()
-                GroupRow(t("फ़ोन पर AI की जाँच", "On-device AI lab"), t("इंजन, रफ़्तार और सटीकता के टेस्ट", "Engines, speed and accuracy tests"), onEval)
+                GroupRow(t("AI लैब (तकनीकी)", "On-device AI lab"), t("रफ़्तार और सटीकता के टेस्ट, अंग्रेज़ी में", "Engines, speed and accuracy tests"), onEval)
             }
             Gap(12.dp)
             Text(t("पक्का की आवाज़ कंप्यूटर से बनी है।", "Pakka's voice is computer-generated."), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)

@@ -61,7 +61,7 @@ private fun BenchmarkSection(vm: AppViewModel) {
                 if (i > 0) GroupDivider()
                 GroupRow(
                     r.backend,
-                    r.error?.let { e -> "Error: $e" } ?: ("median ${r.medianMs} ms, load ${r.loadMs} ms" +
+                    r.error?.let { e -> "Error: $e" } ?: ("median ${r.medianMs} ms, ${if (r.backend.startsWith("ML Kit")) "first run" else "load"} ${r.loadMs} ms" +
                         (r.decodeTokPerSec?.let { s -> ", %.1f tok/s".format(s) } ?: "") +
                         "\n${r.tempStartC ?: "?"} to ${r.tempEndC ?: "?"}°C, ${r.thermalEnd}"),
                 )
