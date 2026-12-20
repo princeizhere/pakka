@@ -5,6 +5,12 @@ An Android app that helps people **fill** cheques and bank slips themselves, by 
 
 > iQOO Builders Cup 2026 · India Edition · Track: **FinTech & Commerce** · Team **Winner#1**
 
+| Home | Say the amount | Write in the lit box | A mistake caught | Assisted mode |
+|:-:|:-:|:-:|:-:|:-:|
+| <img src="docs/screens/home.jpg" width="160" alt="Home screen"> | <img src="docs/screens/fill.jpg" width="160" alt="Saying the amount in Hindi"> | <img src="docs/screens/guide.jpg" width="160" alt="Camera guide over the cheque"> | <img src="docs/screens/mistake.jpg" width="160" alt="Words and figures differ"> | <img src="docs/screens/assisted.jpg" width="160" alt="Assisted mode for Bank Mitras"> |
+
+<sub>Real screens from the app on a Samsung Galaxy A36, using Pakka's specimen cheque (fictitious bank, dummy names).</sub>
+
 ---
 
 ## Why
