@@ -28,7 +28,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: shrink and optimise code, drop unused resources (the dex was 42 MB unshrunk).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 64-bit phones only: iQOO 16 is arm64, and LiteRT-LM ships no 32-bit library.
             ndk { abiFilters += listOf("arm64-v8a") }
             // Prototype builds are signed with the debug key so the APK installs anywhere.

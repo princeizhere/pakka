@@ -6,30 +6,42 @@ import app.pakka.core.voice.HindiSpeech
 import java.util.Locale
 
 /**
- * Says Pakka's lines aloud, in the language [english] picks. Uses the bundled [NaturalVoice]; if this build
- * or phone can't run it, uses the phone's own voice (Hindi falls back to English only when the phone has no
- * Hindi voice at all).
+ * Says Pakka's lines aloud, in the language [english] picks. Hindi comes from the pre-recorded [ClipVoice]
+ * when the build has clips, else from the bundled [NaturalVoice] model. Anything neither can say, and English
+ * when the build has clips but no model, goes to the phone's own voice (Hindi falls back to English only when
+ * the phone has no Hindi voice at all).
  */
 class Speaker(context: Context, private val english: () -> Boolean = { false }) {
 
     private val app = context.applicationContext
+    private val clips = ClipVoice(app)
     private val natural = NaturalVoice(app)
     private var phone: PhoneVoice? = null
 
     init {
-        if (natural.isAvailable) natural.prepare(OFTEN_SAID) else phone = PhoneVoice(app)
+        when {
+            // The phone's voice is started now so that a line with a name in it doesn't wait for it.
+            clips.isAvailable -> phone = PhoneVoice(app)
+            natural.isAvailable -> natural.prepare(OFTEN_SAID)
+            else -> phone = PhoneVoice(app)
+        }
     }
+
+    private fun phoneVoice() = phone ?: PhoneVoice(app).also { phone = it }
 
     fun say(hi: String, en: String) {
         val inEnglish = english()
-        val fallback = phone
-        if (fallback != null) fallback.say(hi, en, inEnglish)
-        else natural.say(if (inEnglish) en else hi, inEnglish) { (phone ?: PhoneVoice(app).also { phone = it }).say(hi, en, inEnglish) }
+        when {
+            clips.isAvailable && !inEnglish -> { phone?.stop(); clips.say(hi) { phoneVoice().say(hi, en, false) } }
+            clips.isAvailable -> { clips.stop(); phoneVoice().say(hi, en, true) }
+            natural.isAvailable -> natural.say(if (inEnglish) en else hi, inEnglish) { phoneVoice().say(hi, en, inEnglish) }
+            else -> phoneVoice().say(hi, en, inEnglish)
+        }
     }
 
-    fun stop() { natural.stop(); phone?.stop() }
+    fun stop() { clips.stop(); natural.stop(); phone?.stop() }
 
-    fun shutdown() { natural.shutdown(); phone?.shutdown() }
+    fun shutdown() { clips.shutdown(); natural.shutdown(); phone?.shutdown() }
 
     private companion object {
         /** Made ahead of time so that these start without a pause. */
