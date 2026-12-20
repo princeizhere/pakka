@@ -22,4 +22,4 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testStandardDebugUnitTest
       - name: Release APK builds
-        run: ./gradlew :app:assembleStandardRelease
+        run: ./gradlew --no-configuration-cache :app:assembleStandardRelease
