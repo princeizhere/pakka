@@ -270,7 +270,6 @@ fun VerdictStamp(worst: Severity, modifier: Modifier = Modifier) {
             .clearAndSetSemantics { },   // the headline next to it says the same thing
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(hi, color = color, style = MaterialTheme.typography.headlineMedium, fontSize = 27.sp, lineHeight = 36.sp)
-        Text(en, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 15.sp)
+        Text(app.pakka.ui.t(hi, en), color = color, style = MaterialTheme.typography.headlineMedium, fontSize = 27.sp, lineHeight = 36.sp)
     }
 }

@@ -45,30 +45,36 @@ import androidx.compose.ui.unit.dp
 import app.pakka.core.amount.IndianAmountWords
 import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
+import app.pakka.ui.AppLang
+import app.pakka.ui.Lang
 import app.pakka.ui.PkIcons
+import app.pakka.ui.t
 import app.pakka.ui.theme.Pk
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class Sample(val asset: String, val label: String, val hint: String)
+data class Sample(val asset: String, private val labelHi: String, private val labelEn: String, private val hintHi: String, private val hintEn: String) {
+    val label get() = t(labelHi, labelEn)
+    val hint get() = t(hintHi, hintEn)
+}
 
 val SAMPLES = listOf(
-    Sample("samples/cheque_ok.jpg", "Correct cheque", "Everything in order"),
-    Sample("samples/cheque_mismatch.jpg", "Words ≠ figures", "47,850 vs 47,580"),
-    Sample("samples/cheque_stale_unsigned.jpg", "Stale & unsigned", "Old date, no signature"),
+    Sample("samples/cheque_ok.jpg", "सही चेक", "Correct cheque", "सब ठीक है", "Everything in order"),
+    Sample("samples/cheque_mismatch.jpg", "शब्द ≠ अंक", "Words ≠ figures", "47,850 और 47,580", "47,850 vs 47,580"),
+    Sample("samples/cheque_stale_unsigned.jpg", "पुराना, बिना साइन", "Stale & unsigned", "पुरानी तारीख, हस्ताक्षर नहीं", "Old date, no signature"),
 )
 
 private const val HERO_AMOUNT = 47_850L
 
 /** What each field is checked for, in the order it appears on the paper. */
-private val CHECKS = listOf(
-    "Date" to "Filled in, and not over 3 months old",
-    "Pay" to "Not left blank",
-    "Amount" to "Words and figures say the same",
-    "Signature" to "Present. Pakka can't tell if it's genuine",
-    "Slips" to "Account digits, today's date, PAN above ₹50,000 cash",
+private fun checks() = listOf(
+    t("तारीख", "Date") to t("भरी हो, और 3 महीने से पुरानी न हो", "Filled in, and not over 3 months old"),
+    t("नाम", "Pay") to t("ख़ाली न छोड़ा हो", "Not left blank"),
+    t("रकम", "Amount") to t("शब्द और अंक एक ही रकम बताएँ", "Words and figures say the same"),
+    t("हस्ताक्षर", "Signature") to t("किया गया हो। असली है या नहीं, यह पक्का नहीं बता सकता", "Present. Pakka can't tell if it's genuine"),
+    t("पर्ची", "Slips") to t("खाते के अंक, आज की तारीख, ₹50,000 से ज़्यादा नक़द पर PAN", "Account digits, today's date, PAN above ₹50,000 cash"),
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -91,23 +97,29 @@ fun HomeScreen(
                 // Long-press the name for the developer evaluation screen.
                 Text("Pakka", Modifier.combinedClickable(onClick = {}, onLongClick = onEval).weight(1f),
                     style = MaterialTheme.typography.headlineMedium, color = Pk.Brand)
-                Icon(PkIcons.Shield, null, tint = Pk.InkSoft, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Works offline", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+                LangSwitch()
             }
             Gap(12.dp)
             HeroLeaf()
             Gap(22.dp)
-            Text("Paper pe galti,\nbank se pehle pakdo.", style = MaterialTheme.typography.displayLarge, color = Pk.Ink)
+            Text(t("काग़ज़ पर ग़लती,\nबैंक से पहले पकड़ें।", "Catch the mistake\nbefore the bank does."),
+                style = MaterialTheme.typography.displayLarge, color = Pk.Ink)
+            Gap(8.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(PkIcons.Shield, null, tint = Pk.InkSoft, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(t("इंटरनेट के बिना, इसी फ़ोन पर चलता है", "Works offline, on this phone"),
+                    style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+            }
             Gap(20.dp)
-            ActionRow("चेक जाँचें", "Check a cheque, yours or one you received", PkIcons.Scan, primary = true, onClick = onScan)
-            QuietButton("Use in-app camera instead", onCamera, icon = PkIcons.Camera)
+            ActionRow(t("चेक जाँचें", "Check a cheque"), t("अपना, या किसी से मिला चेक", "Yours, or one you received"), PkIcons.Scan, primary = true, onClick = onScan)
+            QuietButton(t("ऐप के कैमरे से जाँचें", "Use in-app camera instead"), onCamera, icon = PkIcons.Camera)
             Gap(6.dp)
-            ActionRow("चेक भरें", "Fill a cheque, step by step", PkIcons.Mic, primary = false, onClick = onGuide)
+            ActionRow(t("चेक भरें", "Fill a cheque"), t("बोलकर, एक-एक क़दम", "Step by step, by voice"), PkIcons.Mic, primary = false, onClick = onGuide)
             Gap(10.dp)
-            ActionRow("बैंक पर्ची", "Deposit & withdrawal slips", PkIcons.Edit, primary = false, onClick = onSlips)
+            ActionRow(t("बैंक पर्ची", "Bank slips"), t("जमा और निकासी की पर्ची", "Deposit & withdrawal slips"), PkIcons.Edit, primary = false, onClick = onSlips)
 
-            SectionTitle("Try a sample cheque")
+            SectionTitle(t("नमूना चेक आज़माएँ", "Try a sample cheque"))
         }
         Row(
             Modifier.widthIn(max = 600.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -115,9 +127,9 @@ fun HomeScreen(
         ) { SAMPLES.forEach { s -> SampleTile(s, DocKind.CHEQUE.aspect) { onSample(s) } } }
 
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
-            SectionTitle("What gets checked")
+            SectionTitle(t("क्या-क्या जाँचा जाता है", "What gets checked"))
             Group {
-                CHECKS.forEachIndexed { i, (field, rule) ->
+                checks().forEachIndexed { i, (field, rule) ->
                     if (i > 0) GroupDivider()
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
                         Text(field, Modifier.width(92.dp), style = MaterialTheme.typography.labelLarge, color = Pk.Brand)
@@ -127,20 +139,21 @@ fun HomeScreen(
             }
             Gap(12.dp)
             Text(
-                "Banks don't accept corrections on a cheque, except to the date. One mistake costs a fresh leaf.",
+                t("बैंक चेक पर काट-छाँट नहीं मानते, सिर्फ़ तारीख़ को छोड़कर। एक ग़लती, और नया पन्ना लगता है।",
+                    "Banks don't accept corrections on a cheque, except to the date. One mistake costs a fresh leaf."),
                 style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
             )
             Gap(16.dp)
             SafetyNote()
 
-            SectionTitle("More")
+            SectionTitle(t("और", "More"))
             Group {
-                GroupRow("Assisted mode", "For bank agents who serve many customers", onAssisted)
+                GroupRow(t("सहायक मोड", "Assisted mode"), t("बैंक मित्र और एजेंट के लिए, जो कई लोगों की मदद करते हैं", "For bank agents who serve many customers"), onAssisted)
                 GroupDivider()
-                GroupRow("On-device AI lab", "Engines, speed and accuracy tests", onEval)
+                GroupRow(t("फ़ोन पर AI की जाँच", "On-device AI lab"), t("इंजन, रफ़्तार और सटीकता के टेस्ट", "Engines, speed and accuracy tests"), onEval)
             }
             Gap(12.dp)
-            Text("Pakka's voice is computer-generated.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+            Text(t("पक्का की आवाज़ कंप्यूटर से बनी है।", "Pakka's voice is computer-generated."), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
             Gap(28.dp)
         }
     }
@@ -156,9 +169,27 @@ private fun SafetyNote() {
         Icon(PkIcons.Shield, null, tint = Pk.Brand, modifier = Modifier.padding(top = 2.dp).size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("कभी भी खाली चेक या पर्ची पर साइन न करें, चाहे कोई भी कहे।", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
-            Text("Never sign a blank cheque or slip, whoever asks. Pakka helps you fill it yourself.",
+            Text(t("कभी भी खाली चेक या पर्ची पर साइन न करें, चाहे कोई भी कहे।", "Never sign a blank cheque or slip, whoever asks."),
+                style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+            Text(t("पक्का आपको ख़ुद भरने में मदद करता है।", "Pakka helps you fill it yourself."),
                 style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+        }
+    }
+}
+
+/** हिंदी | English. The only place both languages sit side by side, so either reader can find it. */
+@Composable
+private fun LangSwitch() {
+    val context = LocalContext.current
+    Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, Pk.Line, RoundedCornerShape(50)).background(Pk.Card)) {
+        listOf(Lang.HI to "हिंदी", Lang.EN to "English").forEach { (lang, name) ->
+            val on = AppLang.current == lang
+            Text(
+                name,
+                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pk.Brand else Color.Transparent)
+                    .clickable { AppLang.set(context, lang) }.heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else Pk.Ink,
+            )
         }
     }
 }

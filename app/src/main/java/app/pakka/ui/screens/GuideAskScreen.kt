@@ -49,6 +49,10 @@ import app.pakka.core.cheque.Field
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.GuideStep
 import app.pakka.ui.PkIcons
+import app.pakka.ui.AppLang
+import app.pakka.ui.t
+import app.pakka.core.voice.HindiSpeech
+import java.util.Locale
 import app.pakka.ui.theme.Pk
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -72,8 +76,8 @@ fun GuideAskScreen(vm: AppViewModel) {
     }
 
     PkPage(
-        title = "Fill a ${vm.docKind.en.lowercase()}",
-        subtitle = "Step ${g.step.ordinal + 1} of 3",
+        title = t("${vm.docKind.hi} भरें", "Fill a ${vm.docKind.en.lowercase()}"),
+        subtitle = t("क़दम ${g.step.ordinal + 1} / 3", "Step ${g.step.ordinal + 1} of 3"),
         onBack = { vm.back() },
         bottom = { StepAction(vm, listen) },
     ) {
@@ -114,21 +118,24 @@ private fun ColumnScope.StepAction(vm: AppViewModel, listen: () -> Unit) {
     val g = vm.guide
     when (g.step) {
         GuideStep.AMOUNT -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (g.candidate != null) SecondaryButton("फिर से बोलें", listen, Modifier.weight(1f))
-            PrimaryButton("हाँ, सही है", vm::confirmAmount, Modifier.weight(1f), enabled = g.candidate != null)
+            if (g.candidate != null) SecondaryButton(t("फिर से बोलें", "Say again"), listen, Modifier.weight(1f))
+            PrimaryButton(t("हाँ, सही है", "Yes, that's right"), vm::confirmAmount, Modifier.weight(1f), enabled = g.candidate != null)
         }
         GuideStep.PAYEE ->
-            if (vm.docKind.isSlip) PrimaryButton("Continue", vm::confirmDetails, Modifier.fillMaxWidth(), enabled = g.name.isNotBlank() && g.account.length >= 6)
-            else PrimaryButton("Continue", vm::confirmPayee, Modifier.fillMaxWidth(), enabled = g.payee.isNotBlank())
-        GuideStep.REVIEW -> PrimaryButton("Open camera guide", vm::openWriteGuide, Modifier.fillMaxWidth(), PkIcons.Camera)
+            if (vm.docKind.isSlip) PrimaryButton(t("आगे बढ़ें", "Continue"), vm::confirmDetails, Modifier.fillMaxWidth(), enabled = g.name.isNotBlank() && g.account.length >= 6)
+            else PrimaryButton(t("आगे बढ़ें", "Continue"), vm::confirmPayee, Modifier.fillMaxWidth(), enabled = g.payee.isNotBlank())
+        GuideStep.REVIEW -> PrimaryButton(t("कैमरा खोलें", "Open camera guide"), vm::openWriteGuide, Modifier.fillMaxWidth(), PkIcons.Camera)
     }
 }
 
+/** The question, in the chosen language, with an optional quieter line under it. */
 @Composable
-private fun Question(hi: String, en: String) {
-    Text(hi, style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
-    Text(en, style = MaterialTheme.typography.bodyLarge, color = Pk.InkSoft)
+private fun Question(text: String, note: String? = null) {
+    Text(text, style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
+    if (note != null) Text(note, style = MaterialTheme.typography.bodyLarge, color = Pk.InkSoft)
 }
+
+private val LISTENING get() = t("सुन रही हूँ…", "Listening…")
 
 @Composable
 private fun AmountStep(vm: AppViewModel, listen: () -> Unit) {
@@ -137,50 +144,52 @@ private fun AmountStep(vm: AppViewModel, listen: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
 
     when (vm.docKind) {
-        DocKind.CHEQUE -> Question("कितने रुपये का चेक है?", "How much is the cheque for?")
-        DocKind.DEPOSIT_SLIP -> Question("कितने रुपये जमा करने हैं?", "How much cash are you depositing?")
-        DocKind.WITHDRAWAL_SLIP -> Question("कितने रुपये निकालने हैं?", "How much are you withdrawing?")
+        DocKind.CHEQUE -> Question(t("कितने रुपये का चेक है?", "How much is the cheque for?"))
+        DocKind.DEPOSIT_SLIP -> Question(t("कितने रुपये जमा करने हैं?", "How much cash are you depositing?"))
+        DocKind.WITHDRAWAL_SLIP -> Question(t("कितने रुपये निकालने हैं?", "How much are you withdrawing?"))
     }
     g.candidate?.let { amount ->
         Gap(16.dp)
         Text("₹${IndianAmountWords.groupIndian(amount)}", style = MaterialTheme.typography.displayLarge, color = Pk.Pen)
-        Text(IndianAmountWords.forCheque(amount), style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
+        // Read back in the chosen language, so a misheard amount is easy to catch.
+        Text(t("${HindiSpeech.words(amount)} रुपये", IndianAmountWords.forCheque(amount)), style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
     }
     Gap(20.dp)
     MicBar(g.listening, g.level, listen, when {
         g.listening && g.partial.isNotBlank() -> "“${g.partial}”"
-        g.listening -> "सुन रहा हूँ…"
-        g.heard.isNotBlank() -> "Heard: “${g.heard}”"
-        else -> "Tap and say it, like “सैंतालीस हज़ार आठ सौ पचास”"
+        g.listening -> LISTENING
+        g.heard.isNotBlank() -> t("सुना: “${g.heard}”", "Heard: “${g.heard}”")
+        else -> t("छूकर बोलें, जैसे “सैंतालीस हज़ार आठ सौ पचास”", "Tap and say it, like “forty seven thousand eight hundred fifty”")
     })
     VoiceError(g.voiceError)
     Gap(8.dp)
     if (typing) {
         Gap(8.dp)
         PkField(
-            typed, { typed = it.filter(Char::isDigit).take(11); vm.typeAmount(typed) }, "Amount in rupees",
+            typed, { typed = it.filter(Char::isDigit).take(11); vm.typeAmount(typed) }, t("रकम, रुपये में", "Amount in rupees"),
             prefix = "₹ ", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
-    } else QuietButton("Type the amount instead", { typing = true }, icon = PkIcons.Edit)
+    } else QuietButton(t("रकम लिखकर भरें", "Type the amount instead"), { typing = true }, icon = PkIcons.Edit)
 }
 
 @Composable
 private fun PayeeStep(vm: AppViewModel, listen: () -> Unit) {
     val g = vm.guide
     val context = LocalContext.current
-    Question("चेक किसके नाम पर है?", "Who is the cheque for?")
+    Question(t("चेक किसके नाम पर है?", "Who is the cheque for?"))
     Gap(20.dp)
-    MicBar(g.listening, g.level, listen, if (g.listening) g.partial.ifBlank { "सुन रहा हूँ…" } else "Tap and say the name, or type it below")
+    MicBar(g.listening, g.level, listen, if (g.listening) g.partial.ifBlank { LISTENING } else t("छूकर नाम बोलें, या नीचे लिखें", "Tap and say the name, or type it below"))
     VoiceError(g.voiceError)
     Gap(16.dp)
-    PkField(g.payee, vm::setPayee, "Payee name (as it should appear)")
+    PkField(g.payee, vm::setPayee, t("पाने वाले का नाम (जैसा चेक पर लिखना है)", "Payee name (as it should appear)"))
     Gap(16.dp)
     Group {
         GroupRow(
-            title = (if (g.date == LocalDate.now()) "Today, " else "") + g.date.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
-            supporting = "Date on the cheque",
+            title = (if (g.date == LocalDate.now()) t("आज, ", "Today, ") else "") +
+                g.date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", if (AppLang.english) Locale.ENGLISH else Locale.forLanguageTag("hi-IN"))),
+            supporting = t("चेक पर तारीख", "Date on the cheque"),
             trailing = {
-                QuietButton("Change", {
+                QuietButton(t("बदलें", "Change"), {
                     DatePickerDialog(context, { _, y, m, d -> vm.setDate(LocalDate.of(y, m + 1, d)) },
                         g.date.year, g.date.monthValue - 1, g.date.dayOfMonth).show()
                 })
@@ -194,37 +203,42 @@ private fun PayeeStep(vm: AppViewModel, listen: () -> Unit) {
 private fun DetailsStep(vm: AppViewModel) {
     val g = vm.guide
     val activity = LocalContext.current as FragmentActivity
-    Question("किसके खाते में?", "Whose account is it?")
+    Question(t("किसके खाते में?", "Whose account is it?"))
     Gap(18.dp)
     if (vm.hasSavedProfile && vm.profile == null) {
-        SecondaryButton("Use my saved details", { vm.unlockProfile(activity) { vm.useProfileInGuide() } }, Modifier.fillMaxWidth(), PkIcons.Shield)
+        SecondaryButton(t("मेरी सेव की हुई जानकारी लें", "Use my saved details"), { vm.unlockProfile(activity) { vm.useProfileInGuide() } }, Modifier.fillMaxWidth(), PkIcons.Shield)
         VoiceError(vm.profileMessage)
         Gap(14.dp)
     }
-    PkField(g.name, vm::setName, "Account holder's name")
+    PkField(g.name, vm::setName, t("खाताधारक का नाम", "Account holder's name"))
     Gap(12.dp)
     PkField(
-        g.account, vm::setAccount, "Account number", supporting = "${g.account.length} digits. Pakka checks each one on the slip.",
+        g.account, vm::setAccount, t("खाता संख्या", "Account number"),
+        supporting = t("${g.account.length} अंक। पक्का पर्ची पर हर अंक मिलाकर जाँचेगा।", "${g.account.length} digits. Pakka checks each one on the slip."),
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 }
 
 @Composable
 private fun ReviewStep(vm: AppViewModel) {
-    Question("अब कैमरा ${vm.docKind.hi} पर रखें", "Pakka will show where to write each of these on the real ${vm.docKind.en.lowercase()}.")
+    Question(
+        t("अब कैमरा ${vm.docKind.hi} पर रखें", "Now point the camera at the ${vm.docKind.en.lowercase()}"),
+        t("पक्का असली ${vm.docKind.hi} पर दिखाएगा कि इनमें से हर चीज़ कहाँ लिखनी है।", "Pakka will show where to write each of these on the real ${vm.docKind.en.lowercase()}."),
+    )
     Gap(20.dp)
     Group {
         vm.writeItems().filter { it.field != Field.SIGNATURE }.forEachIndexed { i, item ->
             if (i > 0) GroupDivider()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                BilingualLabel(item.field.hi, item.field.en, Pk.InkSoft)
+                FieldLabel(item.field.hi, item.field.en, Pk.InkSoft)
                 Text(item.text, style = MaterialTheme.typography.titleMedium, color = Pk.Pen)
             }
         }
     }
     Gap(12.dp)
     Text(
-        "The words are worked out by fixed rules, not by an AI model, so they always match the figures.",
+        t("शब्दों में रकम तय नियमों से बनती है, AI मॉडल से नहीं, इसलिए वह हमेशा अंकों से मेल खाती है।",
+            "The words are worked out by fixed rules, not by an AI model, so they always match the figures."),
         style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
     )
 }
@@ -247,7 +261,7 @@ private fun MicBar(listening: Boolean, level: Float, onClick: () -> Unit, prompt
         Box(
             Modifier.size(60.dp).clip(CircleShape).background(if (listening) Pk.Red else Pk.Brand),
             contentAlignment = Alignment.Center,
-        ) { Icon(if (listening) PkIcons.Stop else PkIcons.Mic, if (listening) "Stop" else "Speak", tint = Color.White, modifier = Modifier.size(28.dp)) }
+        ) { Icon(if (listening) PkIcons.Stop else PkIcons.Mic, if (listening) t("रोकें", "Stop") else t("बोलें", "Speak"), tint = Color.White, modifier = Modifier.size(28.dp)) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(prompt, style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)

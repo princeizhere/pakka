@@ -72,6 +72,7 @@ import app.pakka.agent.CheckAgent
 import app.pakka.agent.TraceStep
 import app.pakka.core.cheque.Severity
 import app.pakka.ui.PkIcons
+import app.pakka.ui.t
 import app.pakka.ui.theme.Pk
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -118,7 +119,7 @@ private fun TopBar(title: String, subtitle: String?, onBack: () -> Unit, trailin
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(PkIcons.Back, "Back", tint = Pk.Ink) }
+        IconButton(onClick = onBack) { Icon(PkIcons.Back, t("पीछे", "Back"), tint = Pk.Ink) }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = Pk.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -173,14 +174,10 @@ fun GroupRow(
     }
 }
 
-/** Hindi first, English beside it, quieter. */
+/** A field's name, in the chosen language only. */
 @Composable
-fun BilingualLabel(hi: String, en: String, color: Color, style: TextStyle = MaterialTheme.typography.labelMedium) {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(hi, style = style, color = color)
-        Text(en, style = style.copy(fontWeight = FontWeight.Normal), color = Pk.InkSoft)
-    }
-}
+fun FieldLabel(hi: String, en: String, color: Color, style: TextStyle = MaterialTheme.typography.labelMedium) =
+    Text(t(hi, en), style = style, color = color)
 
 // -------------------------------------------------------------------------------- controls
 
@@ -264,7 +261,7 @@ fun AnnotatedPaper(result: CheckAgent.Result, modifier: Modifier = Modifier) {
     val img = remember(result.bitmap) { result.bitmap.asImageBitmap() }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Pk.Leaf)) {
         Image(
-            img, "Scanned ${result.kind.en.lowercase()}",
+            img, t("स्कैन किया गया ${result.kind.hi}", "Scanned ${result.kind.en.lowercase()}"),
             Modifier.fillMaxWidth().aspectRatio(result.bitmap.width.toFloat() / result.bitmap.height),
             contentScale = ContentScale.FillBounds,
         )
@@ -290,7 +287,7 @@ fun TraceList(steps: List<TraceStep>, running: String? = null) {
         steps.forEach { s ->
             Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(s.name, style = MaterialTheme.typography.bodyLarge, color = if (s.ok) Pk.Ink else Pk.Red)
+                    Text(stepName(s.name), style = MaterialTheme.typography.bodyLarge, color = if (s.ok) Pk.Ink else Pk.Red)
                     Text(
                         // Anek sets the middle dot tight against the next word; a comma reads better.
                         listOf(s.tool, s.detail).filter { it.isNotBlank() }.joinToString("\n").replace(" · ", ", "),
@@ -301,8 +298,31 @@ fun TraceList(steps: List<TraceStep>, running: String? = null) {
                 Text("${s.millis} ms", style = MaterialTheme.typography.labelMedium, color = Pk.InkSoft, modifier = Modifier.padding(top = 3.dp))
             }
         }
-        if (running != null) Text("$running…", Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.bodyLarge, color = Pk.Brand)
+        if (running != null) Text("${stepName(running)}…", Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.bodyLarge, color = Pk.Brand)
     }
+}
+
+/** A step's name for the screen. The engine and detail lines below it stay as the engines report them. */
+private fun stepName(name: String): String {
+    val turned = Regex(""" \((\d+)°\)$""").find(name)
+    val base = turned?.let { name.removeSuffix(it.value) } ?: name
+    val hi = when {
+        base.startsWith("Capture") -> "फ़ोटो ली"
+        base.startsWith("Straighten") -> "फ़ोटो सीधी की"
+        base.startsWith("Find printed anchors") -> "छपे हुए निशान ढूँढे"
+        base.startsWith("Locate") -> "खाने पहचाने"
+        base.startsWith("Read printed") -> "छपा और हाथ से लिखा पढ़ा"
+        base.startsWith("Re-read") -> "अंकों के बॉक्स दोबारा पढ़े"
+        base.startsWith("Parse amount") -> "शब्दों में लिखी रकम समझी"
+        base.startsWith("Second read") -> "AI से दोबारा पढ़ा"
+        base.startsWith("Look for a signature") -> "हस्ताक्षर देखा"
+        base.startsWith("Explain") -> "नतीजा समझाया"
+        base.startsWith("Load on-device model") -> "फ़ोन पर AI मॉडल खोला"
+        base == "Listen" -> "आवाज़ सुनी"
+        base == "Understand amount" -> "रकम समझी"
+        else -> base
+    }
+    return t(hi + (turned?.let { ", ${it.groupValues[1]}° घुमाकर" } ?: ""), name)
 }
 
 /** File paths and reports: the one place a fixed-width face belongs. */
@@ -339,13 +359,13 @@ fun rememberChequeScanner(onImage: (Uri) -> Unit, onError: (String) -> Unit): ()
     return remember(activity) {
         {
             if (activity == null) {
-                onError("Scanner unavailable")
+                onError(t("स्कैनर उपलब्ध नहीं है", "Scanner unavailable"))
             } else {
                 scanner.getStartScanIntent(activity)
                     .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
                     .addOnFailureListener {
                         // Pakka maps fields assuming the image is just the cheque, so ask for a cropped photo.
-                        onError("Scanner unavailable. Pick a photo cropped to just the cheque.")
+                        onError(t("स्कैनर उपलब्ध नहीं है। सिर्फ़ चेक वाली फ़ोटो चुनें।", "Scanner unavailable. Pick a photo cropped to just the cheque."))
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
             }

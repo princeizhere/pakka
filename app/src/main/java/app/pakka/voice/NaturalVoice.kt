@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import app.pakka.core.voice.EnglishSpeech
 import app.pakka.core.voice.HindiSpeech
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -28,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Pakka's own Hindi voice: Supertonic 3 run by sherpa-onnx on the CPU, bundled in the APK so that it
+ * Pakka's own voice, in Hindi or English: Supertonic 3 run by sherpa-onnx on the CPU, bundled in the APK so that it
  * sounds the same on every phone. `tools/fetch_voice.sh` puts the model in `assets/voice`; a build
  * without it still works and speaks through the phone's engine instead (see [Speaker]).
  */
@@ -61,7 +62,7 @@ class NaturalVoice(private val context: Context) {
     }
 
     /** Speak [line], cutting off whatever is being said. [onFailure] runs if nothing could be spoken. */
-    fun say(line: String, onFailure: () -> Unit) {
+    fun say(line: String, english: Boolean = false, onFailure: () -> Unit) {
         val previous = speaking
         previous?.cancel()
         speaking = scope.launch {
@@ -71,7 +72,8 @@ class NaturalVoice(private val context: Context) {
                 coroutineScope {
                     val ready = Channel<FloatArray>(1)
                     launch {
-                        for (piece in HindiSpeech.pieces(HindiSpeech.speakable(line))) ready.send(speech(piece))
+                        val spoken = if (english) EnglishSpeech.speakable(line) else HindiSpeech.speakable(line)
+                        for (piece in HindiSpeech.pieces(spoken)) ready.send(speech(piece, english))
                         ready.close()
                     }
                     play(ready) { started = true }
@@ -93,12 +95,13 @@ class NaturalVoice(private val context: Context) {
     }
 
     /** Samples for one [piece], between -1 and 1 at [SAMPLE_RATE]. */
-    internal suspend fun speech(piece: String): FloatArray = model.withLock {
-        made[piece]?.let { return it }
+    internal suspend fun speech(piece: String, english: Boolean = false): FloatArray = model.withLock {
+        val key = if (english) "en|$piece" else piece
+        made[key]?.let { return it }
         scope.ensureActive()
         val engine = tts ?: load().also { tts = it }
-        engine.generateWithConfig(piece, GenerationConfig(sid = SPEAKER, speed = SPEED, numSteps = STEPS, extra = mapOf("lang" to "hi")))
-            .samples.also { check(it.isNotEmpty()) { "No speech made" }; made[piece] = it }
+        engine.generateWithConfig(piece, GenerationConfig(sid = SPEAKER, speed = SPEED, numSteps = STEPS, extra = mapOf("lang" to if (english) "en" else "hi")))
+            .samples.also { check(it.isNotEmpty()) { "No speech made" }; made[key] = it }
     }
 
     private fun load() = OfflineTts(

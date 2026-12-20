@@ -1,5 +1,6 @@
 package app.pakka.agent
 
+import app.pakka.ui.t
 import android.content.Context
 import android.graphics.Bitmap
 import app.pakka.core.amount.WordsFusion
@@ -94,7 +95,7 @@ class CheckAgent(
             else ChequeRules.evaluate(reading, today, expected)
         }
 
-        val (hi, en) = tracer.step("Explain in Hindi", "Rule templates → Android TTS", { "${it.first.length} chars" }) {
+        val (hi, en) = tracer.step("Explain the result", "Rule templates → Pakka's voice", { "${it.first.length} chars" }) {
             summarise(verdict, kind)
         }
 
@@ -110,9 +111,9 @@ class CheckAgent(
             vitalsBefore = before,
             vitalsAfter = Vitals.read(context),
             sourceLabel = when (source) {
-                is ImageSource.FromAsset -> "Sample: ${source.label}"
-                is ImageSource.FromBitmap -> "Camera"
-                is ImageSource.FromUri -> "Scanned ${kind.en.lowercase()}"
+                is ImageSource.FromAsset -> t("नमूना: ${source.label}", "Sample: ${source.label}")
+                is ImageSource.FromBitmap -> t("कैमरा", "Camera")
+                is ImageSource.FromUri -> t("स्कैन किया गया ${kind.hi}", "Scanned ${kind.en.lowercase()}")
                 is ImageSource.FromFile -> "Test set: ${source.file.name}"
             },
             summaryHi = hi,

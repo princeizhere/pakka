@@ -1,5 +1,6 @@
 package app.pakka.profile
 
+import app.pakka.ui.t
 import android.os.Build
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -14,8 +15,8 @@ object Unlock {
         val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         else BIOMETRIC_WEAK or DEVICE_CREDENTIAL
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock your details")
-            .setSubtitle("अपनी जानकारी खोलें · Your account number stays encrypted on this phone")
+            .setTitle(t("अपनी जानकारी खोलें", "Unlock your details"))
+            .setSubtitle(t("आपका खाता नंबर इसी फ़ोन पर ताले में रहता है", "Your account number stays encrypted on this phone"))
             .setAllowedAuthenticators(authenticators)
             .build()
         BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {

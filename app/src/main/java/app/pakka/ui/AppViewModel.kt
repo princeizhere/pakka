@@ -71,7 +71,7 @@ data class WriteItem(val field: Field, val text: String, val hi: String, val en:
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
-    val speaker = Speaker(app)
+    val speaker = Speaker(app) { AppLang.english }
     private val reader = ChequeReader()
     val models = ModelStore(app)
     val vlm = VlmReader(app, models)
@@ -113,7 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var customerCounter = 0
 
     fun addCustomer(label: String) {
-        val l = label.trim().ifEmpty { "Customer ${++customerCounter}" }
+        val l = label.trim().ifEmpty { "${t("ग्राहक", "Customer")} ${++customerCounter}" }
         if (l !in queue) queue += l
     }
 
@@ -165,7 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val tryLoad = {
             runCatching { vault.load() }
                 .onSuccess { profile = it; profileMessage = null; then() }
-                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) "Unlock didn't complete." else "Couldn't open your details." }
+                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) t("लॉक नहीं खुला।", "Unlock didn't complete.") else t("आपकी जानकारी नहीं खुल सकी।", "Couldn't open your details.") }
         }
         // Inside the key's 60-second window no prompt is needed.
         val quick = runCatching { vault.load() }
@@ -177,14 +177,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = Profile(name.trim(), AccountCheck.digits(account))
         val trySave = {
             runCatching { vault.save(p) }
-                .onSuccess { profile = p; profileMessage = "Saved, encrypted on this phone." }
-                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) "Unlock didn't complete." else "Couldn't save: ${it.message}" }
+                .onSuccess { profile = p; profileMessage = SAVED() }
+                .onFailure { profileMessage = if (it is ProfileVault.NeedsAuth) t("लॉक नहीं खुला।", "Unlock didn't complete.") else t("सेव नहीं हो सका: ", "Couldn't save: ") + it.message }
         }
-        if (runCatching { vault.save(p) }.isSuccess) { profile = p; profileMessage = "Saved, encrypted on this phone."; return }
+        if (runCatching { vault.save(p) }.isSuccess) { profile = p; profileMessage = SAVED(); return }
         Unlock.prompt(activity, onOk = { trySave() }, onFail = { profileMessage = it })
     }
 
-    fun deleteProfile() { vault.delete(); profile = null; profileMessage = "Deleted from this phone." }
+    private fun SAVED() = t("सेव हो गया, इसी फ़ोन पर ताले में।", "Saved, encrypted on this phone.")
+
+    fun deleteProfile() { vault.delete(); profile = null; profileMessage = t("इस फ़ोन से हटा दिया गया।", "Deleted from this phone.") }
 
     fun useProfileInGuide() {
         profile?.let { guide = guide.copy(name = it.name, account = it.account) }
@@ -266,9 +268,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun listen() {
         if (guide.listening) { stopListening(); return }
         speaker.stop()
-        val language = if (guide.step == GuideStep.AMOUNT) "hi-IN" else "en-IN"
+        // Amounts are heard in the chosen language; names are heard in English, as they are written on the paper.
+        val language = if (guide.step == GuideStep.AMOUNT && !AppLang.english) "hi-IN" else "en-IN"
         if (!voice.isAvailable(language)) {
-            guide = guide.copy(voiceError = "This phone has no speech recogniser. Please type instead.")
+            guide = guide.copy(voiceError = t("इस फ़ोन में आवाज़ पहचानने की सुविधा नहीं है। कृपया लिखकर भरें।", "This phone has no speech recogniser. Please type instead."))
             return
         }
         val step = guide.step
@@ -290,7 +293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         listening = false, level = 0f, partial = "",
                         heard = hit?.first ?: candidates.first(),
                         candidate = hit?.second,
-                        voiceError = if (hit == null) "Couldn't find an amount in that. Try \"paanch hazaar\" or type it." else null,
+                        voiceError = if (hit == null) t("इसमें रकम नहीं मिली। \"पाँच हज़ार\" जैसे बोलें, या लिख दें।", "Couldn't find an amount in that. Try \"five thousand\" or type it.") else null,
                         trace = guide.trace + asr + parse,
                     )
                     hit?.second?.let { confirmPrompt(it) }
@@ -303,7 +306,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun micDenied() {
-        guide = guide.copy(listening = false, voiceError = "Microphone is blocked. Type below, or allow the microphone in Settings → Apps → Pakka.")
+        guide = guide.copy(listening = false, voiceError = t("माइक बंद है। नीचे लिखें, या Settings → Apps → Pakka में माइक चालू करें।", "Microphone is blocked. Type below, or allow the microphone in Settings → Apps → Pakka."))
     }
 
     private fun confirmPrompt(v: Long) =
@@ -353,31 +356,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             WriteItem(Field.DATE, dateText,
                 "ऊपर दाईं ओर आज की तारीख लिखें: $dateText", "Top right, write today's date: $dateText"),
             WriteItem(Field.NAME, g.name,
-                "नाम वाली लाइन पर लिखें: ${g.name}", "On the name line, write ${g.name}"),
+                "नाम वाली लाइन पर लिखें: ${g.name}", "On the name line, write: ${g.name}"),
             WriteItem(Field.ACCOUNT, g.account.chunked(4).joinToString(" "),
-                "खाता संख्या के बॉक्स में हर बॉक्स में एक अंक लिखें।", "In the account boxes, one digit per box: ${g.account.chunked(4).joinToString(" ")}"),
+                "खाता संख्या के बॉक्स में हर बॉक्स में एक अंक लिखें।", "In the account boxes, write one digit per box."),
             WriteItem(Field.FIGURES, figures,
-                "₹ वाले बॉक्स में लिखें ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।", "In the rupee box, write $figures"),
+                "₹ वाले बॉक्स में लिखें: ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।", "In the rupee box, write: $figures"),
             WriteItem(Field.WORDS, words,
-                "Rupees वाली लाइन पर अंग्रेज़ी में लिखें: $words", "On the Rupees line, write $words"),
-            WriteItem(Field.SIGNATURE, "Sign here",
+                "Rupees वाली लाइन पर अंग्रेज़ी में लिखें: $words", "On the Rupees line, write: $words"),
+            WriteItem(Field.SIGNATURE, t("यहाँ साइन करें", "Sign here"),
                 "नीचे दाईं ओर हस्ताक्षर करें। कभी भी खाली पर्ची पर साइन न करें।",
                 "Sign at the bottom right. Never sign a blank slip, whoever asks."),
         )
         return listOf(
             WriteItem(Field.DATE, dateText,
                 "ऊपर दाईं ओर तारीख के डिब्बों में लिखें: $dateText",
-                "Top right, in the date boxes, write $dateText"),
+                "Top right, in the date boxes, write: $dateText"),
             WriteItem(Field.PAYEE, g.payee,
                 "Pay वाली लाइन पर नाम लिखें: ${g.payee}",
-                "On the Pay line, write ${g.payee}"),
+                "On the Pay line, write: ${g.payee}"),
             WriteItem(Field.WORDS, words,
                 "Rupees वाली लाइन पर अंग्रेज़ी में लिखें: $words",
-                "On the Rupees line, write $words"),
+                "On the Rupees line, write: $words"),
             WriteItem(Field.FIGURES, figures,
-                "₹ वाले बॉक्स में लिखें ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।",
-                "In the rupee box, write $figures"),
-            WriteItem(Field.SIGNATURE, "Sign here",
+                "₹ वाले बॉक्स में लिखें: ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।",
+                "In the rupee box, write: $figures"),
+            WriteItem(Field.SIGNATURE, t("यहाँ साइन करें", "Sign here"),
                 "नीचे दाईं ओर हस्ताक्षर करें। कभी भी खाली चेक पर साइन न करें।",
                 "Sign at the bottom right. Never sign a blank cheque, whoever asks."),
         )
@@ -431,12 +434,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val en = "Can't see a ${e.kind.en.lowercase()} in this picture. Fill the frame with it, in good light, and try again."
                 val seen = if (e.kind.isSlip) "रही" else "रहा"   // पर्ची is feminine, चेक masculine
                 val hi = "${e.kind.hi} साफ़ नज़र नहीं आ $seen है। रोशनी में, पूरे फ़्रेम में रखकर फिर से कोशिश करें।"
-                checkError = "$hi\n$en"
+                checkError = t(hi, en)
                 speaker.say(hi, en)
             } catch (e: OutOfMemoryError) {
-                checkError = "This photo is too large for the phone's memory. Try the document scanner or a smaller photo."
+                checkError = t("यह फ़ोटो फ़ोन की मेमोरी के लिए बहुत बड़ी है। डॉक्यूमेंट स्कैनर या छोटी फ़ोटो से कोशिश करें।", "This photo is too large for the phone's memory. Try the document scanner or a smaller photo.")
             } catch (e: Throwable) {
-                checkError = e.message ?: "Couldn't read this image."
+                checkError = e.message ?: t("यह फ़ोटो पढ़ी नहीं जा सकी।", "Couldn't read this image.")
             }
         }
     }

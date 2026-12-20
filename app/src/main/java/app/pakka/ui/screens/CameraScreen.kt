@@ -89,6 +89,7 @@ import app.pakka.core.geometry.Homography
 import app.pakka.core.geometry.Pt
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
+import app.pakka.ui.t
 import app.pakka.ui.WriteItem
 import app.pakka.ui.theme.Handwriting
 import app.pakka.ui.theme.Pk
@@ -156,11 +157,11 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                     Modifier.align(Alignment.Center).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("कैमरा की अनुमति चाहिए", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                    Text("Pakka needs the camera to see the paper. Photos stay on this phone.",
+                    Text(t("कैमरा की अनुमति चाहिए", "Camera permission needed"), color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                    Text(t("काग़ज़ देखने के लिए पक्का को कैमरा चाहिए। फ़ोटो इसी फ़ोन पर रहती हैं।", "Pakka needs the camera to see the paper. Photos stay on this phone."),
                         color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     Gap(18.dp)
-                    PrimaryButton(if (blocked) "Open settings" else "Allow camera", onClick = {
+                    PrimaryButton(if (blocked) t("सेटिंग्स खोलें", "Open settings") else t("कैमरा चालू करें", "Allow camera"), onClick = {
                         if (blocked) {
                             context.startActivity(
                                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -168,22 +169,22 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                             )
                         } else ask.launch(Manifest.permission.CAMERA)
                     })
-                    QuietButton("Use document scanner instead", onScanner, color = Color.White)
+                    QuietButton(t("डॉक्यूमेंट स्कैनर से करें", "Use document scanner instead"), onScanner, color = Color.White)
                 }
             }
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { vm.back() }) { Icon(PkIcons.Back, "Back", tint = Color.White) }
+                IconButton(onClick = { vm.back() }) { Icon(PkIcons.Back, t("पीछे", "Back"), tint = Color.White) }
                 Text(
-                    if (granted) "Fit the ${kind.en.lowercase()} in the frame" else "",
+                    if (granted) t("${kind.hi} को फ़्रेम में रखें", "Fit the ${kind.en.lowercase()} in the frame") else "",
                     color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
                 )
                 if (granted) IconButton(
                     onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
                     modifier = Modifier.clip(CircleShape).background(if (torch) Color.White else Color.Transparent),
-                ) { Icon(PkIcons.Torch, if (torch) "Turn torch off" else "Turn torch on", tint = if (torch) Pk.Ink else Color.White) }
+                ) { Icon(PkIcons.Torch, if (torch) t("टॉर्च बंद करें", "Turn torch off") else t("टॉर्च जलाएँ", "Turn torch on"), tint = if (torch) Pk.Ink else Color.White) }
             }
         }
 
@@ -195,12 +196,12 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
             val lastStep = active == items.lastIndex
             if (!guideMode || lastStep) {
                 if (!guideMode) {
-                    Text("Hold steady, and avoid glare on the paper.", style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
+                    Text(t("फ़ोन स्थिर रखें, और काग़ज़ पर चमक न पड़े।", "Hold steady, and avoid glare on the paper."), style = MaterialTheme.typography.bodyLarge, color = Pk.Ink)
                     Gap(12.dp)
                 } else if (lastStep) Gap(10.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton(
-                        if (busy) "Hold still…" else "Check my ${if (kind.isSlip) "slip" else "cheque"}",
+                        if (busy) t("हिलाएँ नहीं…", "Hold still…") else t("मेरा ${kind.hi} जाँचें", "Check my ${if (kind.isSlip) "slip" else "cheque"}"),
                         onClick = {
                             val c = capture ?: return@PrimaryButton
                             busy = true
@@ -210,7 +211,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                         },
                         modifier = Modifier.weight(1f), icon = PkIcons.Camera, enabled = capture != null && !busy,
                     )
-                    SecondaryButton("Scan", onScanner, icon = PkIcons.Scan)
+                    SecondaryButton(t("स्कैन", "Scan"), onScanner, icon = PkIcons.Scan)
                 }
             }
             error?.let { Gap(8.dp); Text(it, color = Pk.Red, style = MaterialTheme.typography.bodyMedium) }
@@ -224,18 +225,18 @@ private fun WriteStep(vm: AppViewModel, items: List<WriteItem>, active: Int) {
     val item = items[active]
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            BilingualLabel(item.field.hi, item.field.en, Pk.Ink, MaterialTheme.typography.titleMedium)
-            Text("${active + 1} of ${items.size}", style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft)
+            FieldLabel(item.field.hi, item.field.en, Pk.Ink, MaterialTheme.typography.titleMedium)
+            Text(t("${active + 1} / ${items.size}", "${active + 1} of ${items.size}"), style = MaterialTheme.typography.bodySmall, color = Pk.InkSoft)
         }
-        IconButton(onClick = vm::speakActive) { Icon(PkIcons.Speaker, "Read aloud", tint = Pk.InkSoft) }
+        IconButton(onClick = vm::speakActive) { Icon(PkIcons.Speaker, t("पढ़कर सुनाएँ", "Read aloud"), tint = Pk.InkSoft) }
     }
     Text(item.text, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = Handwriting), color = Pk.Pen)
     Gap(4.dp)
-    Text(item.hi.substringBefore(": "), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
+    Text(t(item.hi, item.en).substringBefore(": "), style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
     Gap(14.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SecondaryButton("Back", { vm.moveField(-1) }, Modifier.weight(1f), enabled = active > 0)
-        if (active < items.lastIndex) PrimaryButton("Written, next", { vm.moveField(1) }, Modifier.weight(1.4f))
+        SecondaryButton(t("पीछे", "Back"), { vm.moveField(-1) }, Modifier.weight(1f), enabled = active > 0)
+        if (active < items.lastIndex) PrimaryButton(t("लिख लिया, आगे", "Written, next"), { vm.moveField(1) }, Modifier.weight(1.4f))
     }
 }
 
@@ -288,7 +289,7 @@ private fun CameraPreview(tracker: PaperTracker, onReady: (ImageCapture, Camera)
                 onReady(capture, cam)
             } catch (e: Exception) {
                 Log.e("Pakka", "Camera bind failed", e)
-                onFailed("Camera couldn't start. Use the document scanner button instead.")
+                onFailed(t("कैमरा शुरू नहीं हुआ। डॉक्यूमेंट स्कैनर वाला बटन इस्तेमाल करें।", "Camera couldn't start. Use the document scanner button instead."))
             }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
@@ -422,21 +423,21 @@ private fun PaperOverlay(
 
 /** Live tracking status: what's locked, how, and what it costs (the numbers HackTracker sees). */
 @Composable
-private fun TrackChip(t: PaperTracker.Track?, modifier: Modifier) {
-    val locked = t?.quad != null
+private fun TrackChip(track: PaperTracker.Track?, modifier: Modifier) {
+    val locked = track?.quad != null
     val status = when {
-        t == null -> "Starting…"
-        !locked -> "Looking for the paper"
-        else -> "Paper locked"
+        track == null -> t("शुरू हो रहा है…", "Starting…")
+        !locked -> t("काग़ज़ ढूँढ रहे हैं", "Looking for the paper")
+        else -> t("काग़ज़ मिल गया", "Paper locked")
     }
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(status, color = if (locked) Pk.LeafPrint else Color.White, style = MaterialTheme.typography.labelLarge)
-        if (t != null) Text(
-            (if (locked) (if (t.source == PaperTracker.Source.FEATURES) "by features, " else "by edges, ") else "") +
-                "%.0f fps, %d ms".format(t.fps, t.frameMs) + (t.cpuPercent?.let { ", CPU %.0f%%".format(it) } ?: ""),
+        if (track != null) Text(
+            (if (locked) (if (track.source == PaperTracker.Source.FEATURES) t("फ़ीचर से, ", "by features, ") else t("किनारों से, ", "by edges, ")) else "") +
+                "%.0f fps, %d ms".format(track.fps, track.frameMs) + (track.cpuPercent?.let { ", CPU %.0f%%".format(it) } ?: ""),
             color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -468,11 +469,11 @@ private fun takeFramed(
                 if (cropped !== upright) upright.recycle()
                 mainHandler.post { onBitmap(cropped) }
             } catch (t: Throwable) {
-                mainHandler.post { onError(if (t is OutOfMemoryError) "Photo too large for memory. Try the scanner." else t.message ?: "Capture failed") }
+                mainHandler.post { onError(if (t is OutOfMemoryError) app.pakka.ui.t("फ़ोटो मेमोरी के लिए बहुत बड़ी है। स्कैनर से कोशिश करें।", "Photo too large for memory. Try the scanner.") else t.message ?: app.pakka.ui.t("फ़ोटो नहीं ली जा सकी", "Capture failed")) }
             }
         }
         override fun onError(exception: ImageCaptureException) {
-            mainHandler.post { onError(exception.message ?: "Capture failed") }
+            mainHandler.post { onError(exception.message ?: t("फ़ोटो नहीं ली जा सकी", "Capture failed")) }
         }
     })
 }

@@ -6,10 +6,11 @@ import app.pakka.core.voice.HindiSpeech
 import java.util.Locale
 
 /**
- * Says Pakka's lines aloud. Uses the bundled [NaturalVoice]; if this build or phone can't run it, uses the
- * phone's own Hindi voice, and English only when there is no Hindi voice at all.
+ * Says Pakka's lines aloud, in the language [english] picks. Uses the bundled [NaturalVoice]; if this build
+ * or phone can't run it, uses the phone's own voice (Hindi falls back to English only when the phone has no
+ * Hindi voice at all).
  */
-class Speaker(context: Context) {
+class Speaker(context: Context, private val english: () -> Boolean = { false }) {
 
     private val app = context.applicationContext
     private val natural = NaturalVoice(app)
@@ -20,9 +21,10 @@ class Speaker(context: Context) {
     }
 
     fun say(hi: String, en: String) {
+        val inEnglish = english()
         val fallback = phone
-        if (fallback != null) fallback.say(hi, en)
-        else natural.say(hi) { (phone ?: PhoneVoice(app).also { phone = it }).say(hi, en) }
+        if (fallback != null) fallback.say(hi, en, inEnglish)
+        else natural.say(if (inEnglish) en else hi, inEnglish) { (phone ?: PhoneVoice(app).also { phone = it }).say(hi, en, inEnglish) }
     }
 
     fun stop() { natural.stop(); phone?.stop() }
@@ -41,11 +43,14 @@ class Speaker(context: Context) {
 /** The phone's text-to-speech engine. */
 private class PhoneVoice(context: Context) : TextToSpeech.OnInitListener {
 
+    /** The voice picked in [onInit]: Hindi if the phone has one. Kept so English can switch away and back. */
+    private var hindiVoice: android.speech.tts.Voice? = null
+
     private val tts = TextToSpeech(context, this)
     private var ready = false
     private var hindi = false
     /** A line asked for before the engine finished starting; spoken from onInit. */
-    private var pending: Pair<String, String>? = null
+    private var pending: Triple<String, String, Boolean>? = null
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS
@@ -54,12 +59,16 @@ private class PhoneVoice(context: Context) : TextToSpeech.OnInitListener {
         if (hindi) runCatching { tts.voices }.getOrNull()?.firstOrNull { it.name == PREFERRED && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }?.let { tts.voice = it }
         else tts.setLanguage(Locale.forLanguageTag("en-IN"))
         tts.setSpeechRate(0.92f)
-        pending?.let { (hi, en) -> pending = null; say(hi, en) }
+        hindiVoice = tts.voice
+        pending?.let { (hi, en, inEnglish) -> pending = null; say(hi, en, inEnglish) }
     }
 
-    fun say(hi: String, en: String) {
-        if (!ready) { pending = hi to en; return }
-        tts.speak(if (hindi) HindiSpeech.speakable(hi) else en, TextToSpeech.QUEUE_FLUSH, null, "pakka-${System.nanoTime()}")
+    fun say(hi: String, en: String, english: Boolean) {
+        if (!ready) { pending = Triple(hi, en, english); return }
+        val useHindi = hindi && !english
+        if (useHindi) hindiVoice?.let { if (tts.voice != it) tts.voice = it }
+        else if (hindi) tts.setLanguage(Locale.forLanguageTag("en-IN"))
+        tts.speak(if (useHindi) HindiSpeech.speakable(hi) else en, TextToSpeech.QUEUE_FLUSH, null, "pakka-${System.nanoTime()}")
     }
 
     fun stop() { pending = null; if (ready) tts.stop() }

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.pakka.core.cheque.DocKind
+import app.pakka.ui.AppLang
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.Screen
 import app.pakka.ui.screens.AssistedScreen
@@ -39,6 +40,7 @@ import app.pakka.vision.ImageSource
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLang.load(this)   // before the first frame and before the voice says anything
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false   // the page colour runs behind the system buttons
         // adb shell am start -n app.pakka/.MainActivity --ez eval true  → opens the evaluation screen
