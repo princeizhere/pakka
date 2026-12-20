@@ -11,6 +11,14 @@ An Android app that helps people **fill** cheques and bank slips themselves, by 
 
 <sub>Real screens from the app on a Samsung Galaxy A36, in Hindi, the language it starts in; the switch at the top turns every screen and the voice to English. Pakka's specimen cheque (fictitious bank, dummy names).</sub>
 
+### See it work
+
+| A mistake caught | Filling a cheque by voice | हिंदी → English | A deposit slip checked |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/anim/check.gif" width="190" alt="Pakka checks the Words ≠ figures sample, stamps it and shows 0 B sent"> | <img src="docs/anim/fill.gif" width="190" alt="Saying 47850 and a payee, then the plan for every box"> | <img src="docs/anim/language.gif" width="190" alt="One tap switches the whole app to English"> | <img src="docs/anim/slip.gif" width="190" alt="A sample cash deposit slip checked, with the date and PAN rules"> |
+
+<sub>Screen recordings of the release APK on the same phone, trimmed; the fill one plays at 1.5× speed. The GIFs have no sound, but in the app Pakka reads each result aloud.</sub>
+
 ## Try it in two minutes
 
 1. Install the APK (Android 10 or newer, 64-bit). Android asks you to allow an app from outside the Play Store. Turn on airplane mode if you like: nothing needs the network.
@@ -101,6 +109,35 @@ flowchart LR
 5. **Signature: presence only.** Pakka never claims to verify a signature.
 6. **Light on the phone.** No model runs on the camera path. Tracking runs at most ~12 fps on a 480-px frame, drops to 320 px when thermal headroom is low, and shows its own fps, frame time and CPU share.
 
+## Why offline, and how it works offline
+
+**Why Pakka doesn't use the internet**
+
+- **The places that need it have the weakest signal.** Pakka is meant for a Bank Mitra's counter in a village, a crowded branch, or a CSC. A check that needs a server would fail in exactly those places.
+- **The paper is private.** A cheque or slip carries a name, an account number, an amount and a signature. Uploading a photo of it would add the kind of risk Pakka exists to reduce. If the data never leaves the phone, there is nothing to leak, intercept or misuse later.
+- **People can test the promise.** Anyone can say "your data stays on your phone". With Pakka you can turn on airplane mode and everything still works, and each check shows the bytes it sent: 0 B.
+- **No data cost and no waiting.** A check costs no mobile data and has no round trip to a server. A sample check takes about half a second on a Galaxy A36.
+
+**How each part runs without a network**
+
+| Part | Where it runs | Network |
+|---|---|---|
+| Reading the paper | ML Kit Text Recognition v2, the *bundled* variant: the model is inside the APK | never |
+| Finding the paper, drawing the boxes on it | OpenCV 5.1, inside the APK | never |
+| Rules, Hindi number parser, explanations | Kotlin code and strings in the APK, in Hindi and English | never |
+| Pakka's voice | Supertonic 3 (128 MB) in the APK, run on the CPU by sherpa-onnx | never |
+| Sample cheques and slips | 5 images in the APK | never |
+| Gemma 4 E2B second reader (optional, 2.5 GB) | copied to the phone once with `adb push`; the app never downloads it ([docs/MODELS.md](docs/MODELS.md)) | never |
+| Hindi speech input | IndicConformer if sideloaded ([docs/SPEECH.md](docs/SPEECH.md)); otherwise the phone's on-device recogniser (Android 12+); otherwise the phone's recogniser, asked to prefer offline | never with IndicConformer or an offline language pack. Without them, the recogniser is a phone service, not Pakka, and may use the network. Typing always works. |
+| Document scanner | Google Play services, which most Android phones already have | only if Play services hasn't installed the scanner yet. Then Pakka opens the gallery, and *Use in-app camera instead* always works offline. |
+
+**How it is enforced, and how to check it**
+
+- **No network permission.** The manifest removes `INTERNET` and `ACCESS_NETWORK_STATE` from every library (`tools:node="remove"`), along with WorkManager's background download service. Without `INTERNET`, Android blocks every socket the app tries to open. Check it yourself: `aapt2 dump permissions app-standard-release.apk` lists only camera, microphone and biometric (plus an internal one Android adds to every app).
+- **Measured on every check.** The trace reads the app's own network counter (`TrafficStats.getUidTxBytes/RxBytes`) before and after the check and shows the difference under *How it was checked*.
+- **Nothing private is stored in the clear.** *My details* are AES-256-GCM encrypted with an Android Keystore key that needs a fingerprint or screen lock. `allowBackup=false` keeps app data out of cloud backups. Assisted mode's log keeps no images and no account numbers.
+- **Sharing is the person's choice.** *Send to family* hands masked text to Android's share sheet; the person picks the app. Pakka sends nothing itself.
+
 ## Status: built vs verified
 
 Everything below is implemented and builds. Its logic has 89 unit tests, and 11 more tests run on a device. Ten of them run the real pipeline (OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame) and pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. In the app's own AI lab on the same phone, all 3 bundled cheques came out right on every field (median 129 ms per check), and OCR of the words line took a median 37 ms. The eleventh, for the bundled voice, has not run on a phone yet. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
@@ -181,6 +218,29 @@ app/src/main/java/app/pakka/
 app/src/snapdragon/  GenieX NPU backend      app/src/standard/  stub (no NPU runtime)
 ```
 
+## Data and models used
+
+**We trained no model for this prototype.** The checking, the Hindi number parser and amount-to-words are rules and tested code. The models below are used as their makers published them, so their training data is theirs, described on their own pages:
+
+| Model | What Pakka uses it for | Source |
+|---|---|---|
+| ML Kit Text Recognition v2 (Latin, bundled) | reading the cheque or slip | [Google ML Kit](https://developers.google.com/ml-kit/vision/text-recognition/v2) |
+| Gemma 4 E2B, LiteRT-LM build (optional) | a blind second reading of the amount in words | [litert-community/gemma-4-E2B-it-litert-lm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) |
+| AI4Bharat IndicConformer Hindi (optional) | offline Hindi speech input | [ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large](https://huggingface.co/ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large), [int8 sherpa-onnx export](https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8) |
+| Supertonic 3 | Pakka's voice in Hindi and English | sherpa-onnx TTS release, fetched by `tools/fetch_voice.sh` |
+
+**Our own test data.** All of it is synthetic or made by us, and the repo holds no real cheque, account number or customer data:
+
+| Data | What it is | Used for |
+|---|---|---|
+| 5 specimen documents (`app/src/main/assets/samples`) | 3 cheques (2200×1000 px) and 2 slips (2000×1000 px) made by `tools/generate_samples.py`: a fictitious "Bharat Sample Bank", a SPECIMEN watermark, dummy names, handwriting set in the Caveat and Kalam fonts. Each has a known mistake, or none. | the in-app samples, the on-device pipeline tests, the AI lab evaluation (3/3 cheques right on every field) |
+| Rendered photos of a tilted cheque | the specimen warped onto a desk scene at known corners, then moved frame by frame (`PaperTrackerTest`) | paper-tracking error: 1.1% still, 4.3% moving |
+| Synthetic OCR boxes | OCR text boxes written into the unit tests | the layout detector |
+| Spoken amounts and dates | 18 Hindi and 5 English lines from the app, spoken by Pakka's voice and transcribed back on a laptop (a Hindi recogniser, and Whisper for English) | checking that every number is spoken correctly |
+| Your own photos | any cheque photos plus a `truth.csv`, copied to the phone's eval folder ([docs/EVALUATION.md](docs/EVALUATION.md)) | accuracy on real handwriting, scored field by field |
+
+The next dataset is real handwriting: cheques and slips filled by consenting volunteers, with names and numbers masked, so accuracy can be published including the misses (Future work 5).
+
 ## Open-source models and libraries
 
 | Component | Licence |
@@ -209,9 +269,11 @@ Cheques and slips are where Pakka starts. The plan, in order:
 
 ## Team Winner#1
 
-Lakshya Bagani (lead) · Gaurav Kumar Singh · Prince Kumar
-
-Work areas: camera and AR guide · on-device AI and the checking agent · product, field research and pitch
+| Member | Role | What they did |
+|---|---|---|
+| Prince Kumar | Android and on-device AI | Built the app: the checking engine and cheque/slip rules, Hindi number parser and amount-to-words, ML Kit OCR and the Gemma second reader, camera and AR paper guide (OpenCV), Hindi/English voice in and out, encrypted *My details*, Assisted mode, the AI lab, tests and the README |
+| Lakshya Bagani | Team lead, product and pitch | The problem and field research, product direction, the pitch deck and the submission |
+| Gaurav Kumar Singh | Testing and user feedback | Testing on phones, sample cheques and slips, feedback from users |
 
 ---
 
