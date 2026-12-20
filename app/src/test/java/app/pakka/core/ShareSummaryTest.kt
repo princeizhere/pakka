@@ -46,7 +46,7 @@ class ShareSummaryTest {
 
     @Test fun readyPaperSaysSoAndNeverLeaksTheSavedAccount() {
         val v = verdict(Finding("ACCOUNT_MATCH", Field.ACCOUNT, Severity.PASS, "Account 301245678901 matches.", "खाता 301245678901 मेल खाता है।"))
-        assertEquals("नकद जमा पर्ची पक्का है" to "बैंक में देने के लिए तैयार है।", ShareSummary.headline(v, DocKind.DEPOSIT_SLIP))
+        assertEquals("नकद जमा पर्ची पक्की है" to "बैंक में देने के लिए तैयार है।", ShareSummary.headline(v, DocKind.DEPOSIT_SLIP))
         assertEquals("Ready for the bank", ShareSummary.headline(v, DocKind.DEPOSIT_SLIP, english = true).first)
         assertFalse(ShareSummary.text(DocKind.DEPOSIT_SLIP, v).contains("301245678901"))
         assertFalse(ShareSummary.text(DocKind.DEPOSIT_SLIP, v, english = true).contains("301245678901"))

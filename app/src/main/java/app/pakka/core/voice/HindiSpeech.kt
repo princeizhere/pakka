@@ -38,6 +38,10 @@ object HindiSpeech {
         }.joinToString(" ")
     }
 
+    /** For the screen: "15 Dec 2026" becomes "15 दिसंबर 2026", so a Hindi line carries no English month. */
+    fun hindiDates(line: String): String =
+        line.replace(WRITTEN_DATE) { m -> "${m.groupValues[1]} ${MONTHS.getValue(m.groupValues[2])} ${m.groupValues[3]}" }
+
     /** "एक दो शून्य" for "120". */
     fun digits(s: String): String = s.filter { it in '0'..'9' }.map { DIGITS[it - '0'] }.joinToString(" ")
 

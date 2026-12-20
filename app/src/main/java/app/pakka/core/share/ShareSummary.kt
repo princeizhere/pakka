@@ -3,6 +3,7 @@ package app.pakka.core.share
 import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Severity
 import app.pakka.core.cheque.Verdict
+import app.pakka.core.voice.HindiSpeech
 
 /**
  * The result as plain text, for a person to send to a family member through the share sheet.
@@ -21,7 +22,7 @@ object ShareSummary {
         } else when {
             n > 0 -> "$n गड़बड़ी मिली" to "अभी बैंक में न दें।"
             v.warnings.isNotEmpty() -> "एक बार जाँच लें" to "बैंक में देने से पहले यह देख लें।"
-            else -> "${kind.hi} पक्का है" to "बैंक में देने के लिए तैयार है।"
+            else -> "${kind.hi} ${if (kind.isSlip) "पक्की" else "पक्का"} है" to "बैंक में देने के लिए तैयार है।"
         }
     }
 
@@ -32,7 +33,7 @@ object ShareSummary {
         if (toFix.isNotEmpty()) lines += ""
         toFix.forEach { f ->
             val mark = if (f.severity == Severity.ERROR) "✗" else "!"
-            lines += if (english) "$mark ${f.field.en}: ${f.en}" else "$mark ${f.field.hi}: ${f.hi}"
+            lines += if (english) "$mark ${f.field.en}: ${f.en}" else "$mark ${f.field.hi}: ${HindiSpeech.hindiDates(f.hi)}"
         }
         val fine = v.findings.count { it.severity == Severity.PASS }
         if (fine > 0) lines += if (english) "✓ $fine checks passed" else "✓ $fine बातें ठीक हैं"

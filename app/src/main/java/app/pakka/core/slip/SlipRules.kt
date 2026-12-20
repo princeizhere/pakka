@@ -38,7 +38,7 @@ object SlipRules {
                 "खाता संख्या खाली है या पढ़ी नहीं जा सकी। हर बॉक्स में एक अंक लिखें।")
             else Finding("ACCOUNT_UNCHECKED", Field.ACCOUNT, Severity.TIP,
                 "Account read as ${AccountCheck.mask(d)}. Save your details in Pakka to check every digit automatically.",
-                "खाता संख्या ${AccountCheck.mask(d)} पढ़ी गई। अपना खाता Pakka में सेव करें ताकि हर अंक अपने-आप जाँचा जाए।")
+                "खाता संख्या ${AccountCheck.mask(d)} पढ़ी गई। अपना खाता पक्का में सेव करें ताकि हर अंक अपने-आप जाँचा जाए।")
         } else {
             val r = AccountCheck.compare(reading.accountText, profile.account)
             out += when (r.outcome) {

@@ -155,7 +155,7 @@ object ChequeRules {
             } else {
                 Finding("SIGNATURE_PRESENT", Field.SIGNATURE, Severity.PASS,
                     "Signature present (Pakka checks presence, not authenticity).",
-                    "हस्ताक्षर मौजूद हैं (Pakka सिर्फ़ मौजूदगी जाँचता है, असली होना नहीं)।")
+                    "हस्ताक्षर मौजूद हैं (पक्का सिर्फ़ मौजूदगी जाँचता है, असली होना नहीं)।")
             }
         }
 

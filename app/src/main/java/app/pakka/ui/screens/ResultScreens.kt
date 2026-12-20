@@ -36,6 +36,7 @@ import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.Finding
 import app.pakka.core.cheque.Severity
 import app.pakka.core.share.ShareSummary
+import app.pakka.core.voice.HindiSpeech
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.AppLang
 import app.pakka.ui.PkIcons
@@ -49,7 +50,7 @@ fun CheckingScreen(vm: AppViewModel) {
     val running by vm.tracer.running.collectAsState()
     val failed = vm.checkError
     PkPage(
-        title = t("आपका ${vm.docKind.hi} जाँच रहे हैं", "Checking your ${vm.docKind.en.lowercase()}"),
+        title = t(if (vm.docKind.isSlip) "आपकी पर्ची जाँच रहे हैं" else "आपका चेक जाँच रहे हैं", "Checking your ${vm.docKind.en.lowercase()}"),
         subtitle = t("हर क़दम इसी फ़ोन पर चलता है", "Every step runs on this phone"),
         onBack = { vm.back() },
         bottom = if (failed == null) null else ({
@@ -138,7 +139,7 @@ private fun Findings(list: List<Finding>, prominent: Boolean, onSpeak: (Finding)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     if (prominent) FieldLabel(f.field.hi, f.field.en, Pk.color(f.severity))
-                    Text(t(f.hi.removeSuffix("।"), f.en), style = if (prominent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = Pk.Ink)
+                    Text(t(HindiSpeech.hindiDates(f.hi.removeSuffix("।")), f.en), style = if (prominent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = Pk.Ink)
                 }
                 if (prominent) SpeakButton { onSpeak(f) }
             }

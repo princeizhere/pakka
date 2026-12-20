@@ -201,7 +201,7 @@ fun CameraScreen(vm: AppViewModel, guideMode: Boolean, onScanner: () -> Unit) {
                 } else if (lastStep) Gap(10.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton(
-                        if (busy) t("हिलाएँ नहीं…", "Hold still…") else t("मेरा ${kind.hi} जाँचें", "Check my ${if (kind.isSlip) "slip" else "cheque"}"),
+                        if (busy) t("हिलाएँ नहीं…", "Hold still…") else t(if (kind.isSlip) "मेरी पर्ची जाँचें" else "मेरा चेक जाँचें", "Check my ${if (kind.isSlip) "slip" else "cheque"}"),
                         onClick = {
                             val c = capture ?: return@PrimaryButton
                             busy = true

@@ -113,7 +113,7 @@ class CheckAgent(
             sourceLabel = when (source) {
                 is ImageSource.FromAsset -> t("नमूना: ${source.label}", "Sample: ${source.label}")
                 is ImageSource.FromBitmap -> t("कैमरा", "Camera")
-                is ImageSource.FromUri -> t("स्कैन किया गया ${kind.hi}", "Scanned ${kind.en.lowercase()}")
+                is ImageSource.FromUri -> t(if (kind.isSlip) "स्कैन की गई पर्ची" else "स्कैन किया गया चेक", "Scanned ${kind.en.lowercase()}")
                 is ImageSource.FromFile -> "Test set: ${source.file.name}"
             },
             summaryHi = hi,
@@ -170,7 +170,7 @@ class CheckAgent(
         val warnings = v.warnings
         return when {
             errors.isEmpty() && warnings.isEmpty() ->
-                "${kind.hi} पक्का है। बैंक में देने के लिए तैयार है।" to "The ${kind.en.lowercase()} is pakka. Ready for the bank."
+                "${kind.hi} ${if (kind.isSlip) "पक्की" else "पक्का"} है। बैंक में देने के लिए तैयार है।" to "The ${kind.en.lowercase()} is pakka. Ready for the bank."
             errors.isNotEmpty() -> {
                 val first = errors.first()
                 val n = errors.size

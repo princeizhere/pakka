@@ -30,6 +30,8 @@ class HindiSpeechTest {
 
     @Test fun datesAreSpokenInWords() {
         assertEquals("तारीख पंद्रह दिसंबर दो हज़ार छब्बीस सही है।", HindiSpeech.speakable("तारीख 15 Dec 2026 सही है।"))
+        assertEquals("तारीख 15 दिसंबर 2026 सही है।", HindiSpeech.hindiDates("तारीख 15 Dec 2026 सही है।"))
+        assertEquals("ठीक 15 दिसंबर 2026 से पहले", HindiSpeech.hindiDates("ठीक 15 दिसंबर 2026 से पहले"))
         assertEquals("लिखें: शून्य पांच, बारह, दो हज़ार छब्बीस", HindiSpeech.speakable("लिखें: 05 12 2026"))
     }
 

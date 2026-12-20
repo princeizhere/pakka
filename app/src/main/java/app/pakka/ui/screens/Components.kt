@@ -261,7 +261,7 @@ fun AnnotatedPaper(result: CheckAgent.Result, modifier: Modifier = Modifier) {
     val img = remember(result.bitmap) { result.bitmap.asImageBitmap() }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Pk.Leaf)) {
         Image(
-            img, t("स्कैन किया गया ${result.kind.hi}", "Scanned ${result.kind.en.lowercase()}"),
+            img, t(if (result.kind.isSlip) "स्कैन की गई पर्ची" else "स्कैन किया गया चेक", "Scanned ${result.kind.en.lowercase()}"),
             Modifier.fillMaxWidth().aspectRatio(result.bitmap.width.toFloat() / result.bitmap.height),
             contentScale = ContentScale.FillBounds,
         )
