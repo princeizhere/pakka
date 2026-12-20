@@ -29,13 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.pakka.agent.CheckAgent
-import app.pakka.core.cheque.DocKind
 import app.pakka.core.cheque.Field
 import app.pakka.core.cheque.Finding
 import app.pakka.core.cheque.Severity
-import app.pakka.core.cheque.Verdict
+import app.pakka.core.share.ShareSummary
 import app.pakka.ui.AppViewModel
 import app.pakka.ui.PkIcons
 import app.pakka.ui.theme.Pk
@@ -93,9 +93,11 @@ fun ResultScreen(vm: AppViewModel, onRescan: () -> Unit) {
             VerdictStamp(CheckAgent.worst(v), Modifier.align(Alignment.BottomStart).offset(x = 14.dp))
         }
         Gap(14.dp)
-        val (hi, en) = headline(v, r.kind)
+        val (hi, en) = ShareSummary.headline(v, r.kind)
         Text(hi, style = MaterialTheme.typography.headlineLarge, color = Pk.Ink)
         Text(en, style = MaterialTheme.typography.bodyLarge, color = Pk.InkSoft)
+        val context = LocalContext.current
+        QuietButton("परिवार को भेजें · Send to family", { shareText(context, ShareSummary.text(r.kind, v)) }, icon = PkIcons.Share)
 
         if (toFix.isNotEmpty()) {
             Gap(18.dp)
@@ -110,13 +112,12 @@ fun ResultScreen(vm: AppViewModel, onRescan: () -> Unit) {
     }
 }
 
-private fun headline(v: Verdict, kind: DocKind): Pair<String, String> {
-    val n = v.errors.size
-    return when {
-        n > 0 -> "$n गड़बड़ी मिली" to "$n problem${if (n > 1) "s" else ""} found. Don't hand it over yet."
-        v.warnings.isNotEmpty() -> "एक बार जाँच लें" to "Please check this before you hand it over."
-        else -> "${kind.hi} पक्का है" to "Ready for the bank."
-    }
+/** Hands the text to whichever app the person picks (WhatsApp, SMS). Pakka itself sends nothing. */
+private fun shareText(context: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    context.startActivity(android.content.Intent.createChooser(send, "परिवार को भेजें"))
 }
 
 /**

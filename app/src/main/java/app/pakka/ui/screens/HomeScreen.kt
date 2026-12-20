@@ -100,7 +100,7 @@ fun HomeScreen(
             Gap(22.dp)
             Text("Paper pe galti,\nbank se pehle pakdo.", style = MaterialTheme.typography.displayLarge, color = Pk.Ink)
             Gap(20.dp)
-            ActionRow("चेक जाँचें", "Check a filled cheque", PkIcons.Scan, primary = true, onClick = onScan)
+            ActionRow("चेक जाँचें", "Check a cheque, yours or one you received", PkIcons.Scan, primary = true, onClick = onScan)
             QuietButton("Use in-app camera instead", onCamera, icon = PkIcons.Camera)
             Gap(6.dp)
             ActionRow("चेक भरें", "Fill a cheque, step by step", PkIcons.Mic, primary = false, onClick = onGuide)
@@ -130,6 +130,8 @@ fun HomeScreen(
                 "Banks don't accept corrections on a cheque, except to the date. One mistake costs a fresh leaf.",
                 style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft,
             )
+            Gap(16.dp)
+            SafetyNote()
 
             SectionTitle("More")
             Group {
@@ -140,6 +142,23 @@ fun HomeScreen(
             Gap(12.dp)
             Text("Pakka's voice is computer-generated.", style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
             Gap(28.dp)
+        }
+    }
+}
+
+/** The trick behind most "helper" fraud at the bank: a signature on paper that is still blank. */
+@Composable
+private fun SafetyNote() {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Pk.Card).padding(16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(PkIcons.Shield, null, tint = Pk.Brand, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("कभी भी खाली चेक या पर्ची पर साइन न करें, चाहे कोई भी कहे।", style = MaterialTheme.typography.titleMedium, color = Pk.Ink)
+            Text("Never sign a blank cheque or slip, whoever asks. Pakka helps you fill it yourself.",
+                style = MaterialTheme.typography.bodyMedium, color = Pk.InkSoft)
         }
     }
 }

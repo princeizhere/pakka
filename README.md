@@ -24,6 +24,8 @@ Translation apps don't check paper. Voice form-fillers fill *digital* forms. **N
 | **Check (चेक जाँचें)** | Scan any filled cheque (ML Kit Document Scanner, the in-app camera, or the gallery). Pakka reads it and applies the bank's rules: **words vs figures**, **stale (> 3 months) or post-dated date**, **empty payee**, **missing signature**. Each finding is explained in Hindi and English and spoken aloud. |
 | **Slips (पर्ची)** | Cash deposit and withdrawal slips: Fill by voice, then check **every digit of the account number** against your details (kept encrypted, unlocked by fingerprint or screen lock), the amount, today's date, and the PAN rule for cash deposits above ₹50,000. |
 | **Assisted mode** | For BC agents and CSC operators: a customer queue, a large customer-facing view, and a **hash-chained audit log** of every check (no images, no account numbers). |
+| **Send to family** | Share the result as text through any app the person picks (WhatsApp, SMS), with account numbers masked to the last four digits. Pakka itself sends nothing. |
+| **Blank-signature warning** | Home screen and the signature step of every fill guide: never sign a blank cheque or slip, whoever asks. Most "helper" fraud at the bank starts there. |
 | **Agent trace** | Every step shows its engine and wall-clock time, plus model tokens and speed, battery temperature, thermal status and the **bytes the app used on the network** during the check, measured with `TrafficStats`. |
 | **On-device AI lab** | Runs the same task on GPU, CPU and NPU and records latency, tokens/s, battery and temperature. Also runs the accuracy evaluation over a labelled test set. |
 
@@ -68,7 +70,7 @@ flowchart LR
 
 ## Status: built vs verified
 
-Everything below is implemented and builds. Its logic has 82 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
+Everything below is implemented and builds. Its logic has 85 unit tests, and 10 more tests run the real pipeline on a device: OCR on the five bundled specimens, paper tracking on rendered photos, and an empty frame. All pass on a Samsung Galaxy A36 (Android 17), where a sample check takes about half a second. **Real handwriting, voice and the optional models have not been measured yet**; numbers go in [docs/EVALUATION.md](docs/EVALUATION.md) only once measured.
 
 | Capability | Built | Needs on a device |
 |---|---|---|
@@ -81,6 +83,7 @@ Everything below is implemented and builds. Its logic has 82 unit tests, and 10 
 | Deposit and withdrawal slips, encrypted profile, biometric unlock | ✅ rules unit-tested | Keystore and BiometricPrompt on a real phone |
 | NPU reader (Qualcomm GenieX 0.12, snapdragon flavour), GPU/CPU/NPU benchmark | ✅ compiles | an SM8850-class phone with an AI Hub VLM bundle |
 | Assisted mode, hash-chained audit log | ✅ chain unit-tested | — |
+| Send to family, masked text | ✅ unit-tested | Share sheet not yet tried on a phone |
 
 Slips use **Pakka's own generic layout**. Real slips differ by bank, so per-bank templates need measured real slips.
 
@@ -90,7 +93,7 @@ Requirements: JDK 17+, Android SDK (compileSdk 37.1 is downloaded automatically 
 
 ```bash
 tools/fetch_voice.sh                           # once: Pakka's Hindi voice, 128 MB, checksum-verified
-./gradlew :app:testStandardDebugUnitTest      # 82 unit tests
+./gradlew :app:testStandardDebugUnitTest      # 85 unit tests
 ./gradlew :app:connectedStandardDebugAndroidTest   # 11 tests on a connected phone or emulator
 ./gradlew :app:assembleStandardRelease        # every phone, arm64: app/build/outputs/apk/standard/release/
 ./gradlew :app:assembleSnapdragonRelease      # adds the Qualcomm GenieX NPU runtime (~240 MB of native libs)

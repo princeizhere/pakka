@@ -361,7 +361,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             WriteItem(Field.WORDS, words,
                 "Rupees वाली लाइन पर अंग्रेज़ी में लिखें: $words", "On the Rupees line, write $words"),
             WriteItem(Field.SIGNATURE, "Sign here",
-                "नीचे दाईं ओर हस्ताक्षर करें।", "Sign at the bottom right."),
+                "नीचे दाईं ओर हस्ताक्षर करें। कभी भी खाली पर्ची पर साइन न करें।",
+                "Sign at the bottom right. Never sign a blank slip, whoever asks."),
         )
         return listOf(
             WriteItem(Field.DATE, dateText,
@@ -377,8 +378,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "₹ वाले बॉक्स में लिखें ${IndianAmountWords.groupIndian(amount)}, और आख़िर में स्लैश डैश।",
                 "In the rupee box, write $figures"),
             WriteItem(Field.SIGNATURE, "Sign here",
-                "नीचे दाईं ओर हस्ताक्षर करें।",
-                "Sign at the bottom right."),
+                "नीचे दाईं ओर हस्ताक्षर करें। कभी भी खाली चेक पर साइन न करें।",
+                "Sign at the bottom right. Never sign a blank cheque, whoever asks."),
         )
     }
 
